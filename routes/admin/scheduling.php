@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\Scheduling\ClassFinishController;
 use App\Http\Controllers\Admin\Scheduling\CourseClassController;
 use App\Http\Controllers\Admin\Scheduling\SubstitutionController;
 use Illuminate\Support\Facades\Route;
@@ -19,4 +20,10 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
     // 代课（admin/staff，ClassPolicy::update）
     Route::post('/classes/{class}/substitutions', [SubstitutionController::class, 'store'])
         ->name('admin.classes.substitutions.store');
+
+    // 班级结课（2026-12-30 拍板：单班清算，ClassPolicy::update）
+    Route::get('/classes/{class}/finish', [ClassFinishController::class, 'show'])
+        ->name('admin.classes.finish.show');
+    Route::post('/classes/{class}/finish', [ClassFinishController::class, 'store'])
+        ->name('admin.classes.finish.store');
 });

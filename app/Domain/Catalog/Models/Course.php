@@ -82,7 +82,8 @@ class Course extends Model
      */
     public function finishReport(): HasOne
     {
-        return $this->hasOne(CourseFinishReport::class);
+        return $this->hasOne(CourseFinishReport::class)
+            ->whereNull('class_id');
     }
 
     /**

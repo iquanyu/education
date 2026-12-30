@@ -12,6 +12,7 @@ import {
     MapPin,
     Pause,
     Play,
+    CheckCircle2,
     Plus,
     Search,
     UserCog,
@@ -512,6 +513,18 @@ const submitSubstitution = () => {
                             @click="openSuspend"
                         >
                             <Pause class="size-4" /> 停课
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            class="gap-1 text-destructive hover:text-destructive"
+                            @click="
+                                router.visit(
+                                    `/admin/classes/${courseClass.id}/finish`,
+                                )
+                            "
+                        >
+                            <CheckCircle2 class="size-4" /> 班级结课
                         </Button>
                     </template>
                     <Button

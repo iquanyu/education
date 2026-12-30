@@ -71,6 +71,43 @@ class BalanceResolver
     }
 
     /**
+     * 写入/更新一条 pending 结课余额（两级权益的唯一写入口）：
+     * 该学员在本课程已有 pending 行时累加更新（滚动开班场景——班级结课后
+     * 再报名同课程再结课），否则新建。「一课一人至多一条 pending」应用层保证。
+     *
+     * @param  array{student: Student, class: CourseClass, lessons: int, cash_lessons: int, noncash_lessons: int, cash_amount: float, source_snapshot: list<array<string, mixed>>}  $row
+     */
+    public function upsertPending(int $reportId, int $courseId, array $row, string $level): CourseFinishBalance
+    {
+        $studentId = (int) $row['student']->id;
+
+        $existing = CourseFinishBalance::query()
+            ->where('course_id', $courseId)
+            ->where('student_id', $studentId)
+            ->where('status', CourseFinishBalance::STATUS_PENDING)
+            ->lockForUpdate()
+            ->first();
+
+        $attributes = [
+            'lessons' => $row['lessons'],
+            'cash_lessons' => $row['cash_lessons'],
+            'noncash_lessons' => $row['noncash_lessons'],
+            'cash_amount' => $row['cash_amount'],
+            'source_snapshot' => $row['source_snapshot'],
+        ];
+
+        if ($existing !== null) {
+            $existing->update($attributes);
+
+            return $existing;
+        }
+
+        return CourseFinishBalance::query()->create(
+            $this->ledgerRow($reportId, $courseId, $row, $level),
+        );
+    }
+
+    /**
      * 本期已单人结课/退班且仍有正余额的学员：只补录余额台账，不进入本次结算汇总。
      * 已有台账（无论是否已处置）均跳过，避免覆盖历史处置记录或触发一课一人唯一约束。
      *

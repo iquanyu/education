@@ -3,6 +3,7 @@
 namespace App\Domain\Finishing\Models;
 
 use App\Domain\Catalog\Models\Course;
+use App\Domain\Scheduling\Models\CourseClass;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +15,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $course_id
+ * @property int|null $class_id
  * @property Carbon $finished_at
  * @property int|null $finished_by
  * @property array<string, mixed>|null $stats
@@ -22,6 +24,7 @@ class CourseFinishReport extends Model
 {
     protected $fillable = [
         'course_id',
+        'class_id',
         'finished_at',
         'finished_by',
         'class_count',
@@ -61,6 +64,12 @@ class CourseFinishReport extends Model
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
+    }
+
+    /** @return BelongsTo<CourseClass, $this> */
+    public function courseClass(): BelongsTo
+    {
+        return $this->belongsTo(CourseClass::class, 'class_id');
     }
 
     /** @return BelongsTo<User, $this> */

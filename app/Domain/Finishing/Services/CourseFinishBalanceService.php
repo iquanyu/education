@@ -54,11 +54,30 @@ class CourseFinishBalanceService
                 throw new InvalidArgumentException('只能转入开课中课程的有效班级');
             }
 
-            if ((int) $targetClass->course_id === (int) $locked->course_id) {
+            $student = Student::query()->findOrFail($locked->student_id);
+            $sameCourse = (int) $targetClass->course_id === (int) $locked->course_id;
+
+            if ($sameCourse && $locked->level !== CourseFinishBalance::LEVEL_CLASS) {
                 throw new InvalidArgumentException('结课余额只能转入其他课程的新班');
             }
 
-            $student = Student::query()->findOrFail($locked->student_id);
+            if (! $sameCourse) {
+                $moved = $this->credits->transferCourseBalance(
+                    $student,
+                    (int) $locked->course_id,
+                    (int) $targetClass->course_id,
+                    (int) $locked->class_id,
+                    (int) $targetClass->id,
+                    $actorId,
+                    '课程结课余额转入',
+                );
+
+                if ($moved !== (int) $locked->lessons) {
+                    throw new InvalidArgumentException('余额发生变化，本次转入已取消');
+                }
+            }
+
+            // 同课程下期班（class 级权益）：课次账本就是课程粒度，无需结转；只建报名收口
             $activeTarget = DB::table('enrollments')
                 ->where('course_class_id', $targetClass->id)
                 ->where('student_id', $student->id)
@@ -74,20 +93,6 @@ class CourseFinishBalanceService
                 if ($activeCount >= $targetClass->max_students) {
                     throw new InvalidArgumentException('目标班级人数已满');
                 }
-            }
-
-            $moved = $this->credits->transferCourseBalance(
-                $student,
-                (int) $locked->course_id,
-                (int) $targetClass->course_id,
-                (int) $locked->class_id,
-                (int) $targetClass->id,
-                $actorId,
-                '课程结课余额转入',
-            );
-
-            if ($moved !== (int) $locked->lessons) {
-                throw new InvalidArgumentException('余额发生变化，本次转入已取消');
             }
 
             $targetEnrollment = DB::table('enrollments')
@@ -128,6 +133,8 @@ class CourseFinishBalanceService
                 'handled_by' => $actorId,
                 'remark' => $note,
             ]);
+
+            $moved = (int) $locked->lessons;
 
             OperationLogService::logUpdate(
                 OperationLog::MODULE_COURSE,
@@ -379,7 +386,7 @@ class CourseFinishBalanceService
     }
 
     /**
-     * 处置前提：pending + 课程已结课 + 当前余额与台账一致。
+     * 处置前提：pending + 归属已结课（course 级看课程 / class 级看班级）+ 当前余额与台账一致。
      */
     protected function assertPendingAndUnchanged(CourseFinishBalance $balance): void
     {
@@ -387,11 +394,20 @@ class CourseFinishBalanceService
             throw new InvalidArgumentException('该余额已处理，不能重复操作');
         }
 
-        $courseStatus = Course::query()->whereKey($balance->course_id)->value('status');
-        $statusValue = $courseStatus instanceof CourseStatus ? $courseStatus->value : $courseStatus;
+        if ($balance->level === CourseFinishBalance::LEVEL_CLASS) {
+            $classStatus = CourseClass::query()->whereKey($balance->class_id)->value('status');
+            $classStatusValue = $classStatus instanceof ClassStatus ? $classStatus->value : $classStatus;
 
-        if ($statusValue !== CourseStatus::Finished->value) {
-            throw new InvalidArgumentException('课程尚未结课，不能处置结课余额');
+            if ($classStatusValue !== ClassStatus::Finished->value) {
+                throw new InvalidArgumentException('班级尚未结课，不能处置结课余额');
+            }
+        } else {
+            $courseStatus = Course::query()->whereKey($balance->course_id)->value('status');
+            $statusValue = $courseStatus instanceof CourseStatus ? $courseStatus->value : $courseStatus;
+
+            if ($statusValue !== CourseStatus::Finished->value) {
+                throw new InvalidArgumentException('课程尚未结课，不能处置结课余额');
+            }
         }
 
         $student = Student::query()->findOrFail($balance->student_id);

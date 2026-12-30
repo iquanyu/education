@@ -207,9 +207,7 @@ class CourseFinishService
             ]);
 
             foreach (array_merge($balanceRows, $preFinishedBalanceRows) as $row) {
-                CourseFinishBalance::query()->create(
-                    $this->balances->ledgerRow($report->id, (int) $lockedCourse->id, $row, CourseFinishBalance::LEVEL_COURSE),
-                );
+                $this->balances->upsertPending($report->id, (int) $lockedCourse->id, $row, CourseFinishBalance::LEVEL_COURSE);
                 $this->credits->freezeCreditLotExpiry($row['source_snapshot']);
             }
 

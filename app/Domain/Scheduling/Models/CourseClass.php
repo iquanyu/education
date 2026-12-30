@@ -7,10 +7,12 @@ use App\Domain\Directory\Models\Classroom;
 use App\Domain\Enrollment\Data\EnrollmentStatus;
 use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Faculty\Models\Teacher;
+use App\Domain\Finishing\Models\CourseFinishReport;
 use App\Domain\Scheduling\Data\ClassStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -103,6 +105,16 @@ class CourseClass extends Model
     public function suspensions(): HasMany
     {
         return $this->hasMany(CourseClassSuspension::class);
+    }
+
+    /**
+     * 班级结课报告（Finishing 域；单班结课一份，class_id 指向本班）。
+     *
+     * @return HasOne<CourseFinishReport, $this>
+     */
+    public function finishReport(): HasOne
+    {
+        return $this->hasOne(CourseFinishReport::class, 'class_id');
     }
 
     /**
