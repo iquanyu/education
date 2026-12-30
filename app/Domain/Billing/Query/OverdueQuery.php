@@ -10,6 +10,7 @@ use App\Domain\Billing\Models\PaymentInstallment;
 use App\Domain\Billing\Models\StudentCreditLedger;
 use App\Domain\Billing\Services\Installments\InstallmentService;
 use App\Domain\Billing\Services\QuotingService;
+use App\Domain\Operations\Services\PaymentReminderService;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
 use App\Support\Money;
@@ -233,6 +234,25 @@ class OverdueQuery
                 'enrolled_at' => $item->enrolled_at,
             ];
         }
+
+        // 催费留痕摘要（Phase 6 通信域接线）
+        $reminders = app(PaymentReminderService::class)
+            ->summarizeForEnrollments(
+                array_values(array_unique(array_map(fn (array $row) => $row['student_id'], $rows))),
+                array_values(array_unique(array_map(fn (array $row) => $row['class_id'], $rows))),
+            );
+
+        foreach ($rows as &$row) {
+            $summary = $reminders[$row['student_id'].'-'.$row['class_id']] ?? [
+                'reminder_count' => 0,
+                'last_reminded_at' => null,
+                'promised_due_date' => null,
+            ];
+            $row['reminder_count'] = $summary['reminder_count'];
+            $row['last_reminded_at'] = $summary['last_reminded_at'];
+            $row['promised_due_date'] = $summary['promised_due_date'];
+        }
+        unset($row);
 
         return $rows;
     }

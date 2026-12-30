@@ -17,6 +17,7 @@ import {
     MapPin,
     ScrollText,
     Settings,
+    Trash2,
     TrendingUp,
     UserCheck,
     Users,
@@ -162,6 +163,11 @@ const mainNavItems = computed<NavItem[]>(() => [
                           title: '学员洞察',
                           href: '/admin/insights',
                           icon: Lightbulb,
+                      },
+                      {
+                          title: '回收站',
+                          href: '/admin/recycle-bin',
+                          icon: Trash2,
                       },
                       {
                           title: '操作日志',

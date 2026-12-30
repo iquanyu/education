@@ -1,11 +1,25 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { AlertTriangle, Phone } from '@lucide/vue';
-import { reactive } from 'vue';
+import {
+    AlertTriangle,
+    BellRing,
+    CalendarClock,
+    ClipboardCopy,
+    Phone,
+} from '@lucide/vue';
+import { computed, reactive, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
     Table,
     TableBody,
@@ -40,6 +54,9 @@ interface OverdueEntry {
     settlement_amount: number;
     payment_status: string;
     enrolled_at: string | null;
+    reminder_count: number;
+    last_reminded_at: string | null;
+    promised_due_date: string | null;
 }
 
 interface OverdueStats {
@@ -73,6 +90,61 @@ const applyFilter = () => {
         { keyword: filterState.keyword || undefined },
         { preserveState: true },
     );
+};
+
+// 催费：remind 留痕 / extend 展期 / clipboard 复制文案
+const reminderTarget = ref<OverdueEntry | null>(null);
+const reminderMode = ref<'remind' | 'extend'>('remind');
+const reminderForm = reactive({
+    note: '',
+    promised_due_date: '',
+});
+
+const openReminder = (row: OverdueEntry, mode: 'remind' | 'extend') => {
+    reminderTarget.value = row;
+    reminderMode.value = mode;
+    reminderForm.note = '';
+    reminderForm.promised_due_date = '';
+};
+
+const submitReminder = () => {
+    if (reminderTarget.value === null) {
+        return;
+    }
+
+    router.post(
+        reminderMode.value === 'remind'
+            ? '/admin/billing/reminders/remind'
+            : '/admin/billing/reminders/extend',
+        {
+            student_id: reminderTarget.value.student_id,
+            course_class_id: reminderTarget.value.class_id,
+            note: reminderForm.note || undefined,
+            ...(reminderMode.value === 'extend'
+                ? { promised_due_date: reminderForm.promised_due_date }
+                : {}),
+        },
+        {
+            preserveState: true,
+            onSuccess: () => {
+                reminderTarget.value = null;
+            },
+        },
+    );
+};
+
+const copyClipboardText = async (row: OverdueEntry) => {
+    const response = await fetch(
+        `/admin/billing/reminders/clipboard?student_id=${row.student_id}&course_class_id=${row.class_id}`,
+        {
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        },
+    );
+    const payload = (await response.json()) as { text: string };
+    await navigator.clipboard.writeText(payload.text);
 };
 </script>
 
@@ -161,12 +233,13 @@ const applyFilter = () => {
                             <TableHead>口径拆解</TableHead>
                             <TableHead>月缴逾期</TableHead>
                             <TableHead>结算口径</TableHead>
+                            <TableHead>催费</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         <TableRow v-if="overdue.length === 0">
                             <TableCell
-                                colspan="6"
+                                colspan="7"
                                 class="h-24 text-center text-muted-foreground"
                             >
                                 没有欠费学员
@@ -258,10 +331,101 @@ const applyFilter = () => {
                                     应收 ¥{{ row.unpaid_amount.toFixed(2) }}
                                 </div>
                             </TableCell>
+                            <TableCell>
+                                <div
+                                    v-if="row.reminder_count > 0"
+                                    class="mb-1 text-xs text-muted-foreground"
+                                >
+                                    已催 {{ row.reminder_count }} 次
+                                    <span v-if="row.promised_due_date">
+                                        · 承诺
+                                        {{ row.promised_due_date }}
+                                    </span>
+                                </div>
+                                <div class="flex gap-1">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        title="复制催缴文案"
+                                        @click="copyClipboardText(row)"
+                                    >
+                                        <ClipboardCopy class="h-4 w-4" />
+                                    </Button>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        title="记录催缴"
+                                        @click="openReminder(row, 'remind')"
+                                    >
+                                        <BellRing class="h-4 w-4" />
+                                    </Button>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        title="展期（承诺还款日）"
+                                        @click="openReminder(row, 'extend')"
+                                    >
+                                        <CalendarClock class="h-4 w-4" />
+                                    </Button>
+                                </div>
+                            </TableCell>
                         </TableRow>
                     </TableBody>
                 </Table>
             </CardContent>
         </Card>
+
+        <Dialog
+            :open="reminderTarget !== null"
+            :key="reminderTarget?.student_id ?? 'none'"
+            @update:open="
+                (value: boolean) => {
+                    if (!value) reminderTarget = null;
+                }
+            "
+        >
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>
+                        {{
+                            reminderMode === 'remind'
+                                ? '记录催缴'
+                                : '展期（承诺还款日）'
+                        }}
+                    </DialogTitle>
+                    <DialogDescription>
+                        {{ reminderTarget?.student_name }} ·
+                        {{ reminderTarget?.class_name }}
+                    </DialogDescription>
+                </DialogHeader>
+                <div class="space-y-4">
+                    <div v-if="reminderMode === 'extend'" class="space-y-2">
+                        <Label>承诺还款日</Label>
+                        <Input
+                            v-model="reminderForm.promised_due_date"
+                            type="date"
+                        />
+                    </div>
+                    <div class="space-y-2">
+                        <Label>备注</Label>
+                        <Textarea
+                            v-model="reminderForm.note"
+                            placeholder="沟通记录（可选）"
+                            rows="3"
+                            maxlength="500"
+                        />
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <Button
+                            variant="outline"
+                            @click="reminderTarget = null"
+                        >
+                            取消
+                        </Button>
+                        <Button @click="submitReminder()">保存</Button>
+                    </div>
+                </div>
+            </DialogContent>
+        </Dialog>
     </div>
 </template>
