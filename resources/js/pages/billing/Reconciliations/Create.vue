@@ -46,7 +46,7 @@ const submit = () => {
 <template>
     <Head title="导入银行流水" />
 
-    <div class="mx-auto max-w-2xl space-y-6">
+    <div class="mx-auto max-w-2xl space-y-6 p-6">
         <div class="flex items-center justify-between">
             <div>
                 <h1 class="text-lg font-semibold">导入银行流水</h1>

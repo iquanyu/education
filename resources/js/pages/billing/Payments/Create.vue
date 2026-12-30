@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { ArrowLeft } from '@lucide/vue';
 import { computed, provide, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
+import { Button } from '@/components/ui/button';
 import CollectStepCard from '@/components/billing/Payment/CollectStepCard.vue';
 import FeeStepCard from '@/components/billing/Payment/FeeStepCard.vue';
 import { paymentFormKey } from '@/components/billing/paymentForm';
@@ -441,7 +443,16 @@ const submit = () => {
 <template>
     <Head title="新建缴费" />
 
-    <div class="space-y-6">
+    <div class="space-y-6 p-6">
+        <div class="flex items-center justify-between">
+            <h1 class="text-2xl font-semibold tracking-tight">新建缴费</h1>
+            <Link href="/admin/billing/payments">
+                <Button variant="ghost" size="sm" class="gap-1">
+                    <ArrowLeft class="size-4" /> 返回缴费记录
+                </Button>
+            </Link>
+        </div>
+
         <div
             class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
         >

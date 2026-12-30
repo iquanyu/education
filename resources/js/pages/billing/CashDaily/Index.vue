@@ -150,7 +150,7 @@ const summaryCards = computed(() => [
 <template>
     <Head :title="`收费日报 ${report.date}`" />
 
-    <div class="space-y-6 print:p-0">
+    <div class="space-y-6 p-6 print:p-0">
         <div class="flex items-center justify-between print:hidden">
             <div>
                 <h1 class="flex items-center gap-2 text-lg font-semibold">

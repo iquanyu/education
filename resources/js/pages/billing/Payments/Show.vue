@@ -59,12 +59,12 @@ const submitRefund = (payload: {
 <template>
     <Head title="缴费单详情" />
 
-    <div class="space-y-6">
+    <div class="space-y-6 p-6">
         <div class="flex items-center justify-between">
-            <h1 class="text-lg font-semibold">
+            <h1 class="text-2xl font-semibold tracking-tight">
                 缴费单 #{{ payment.id }}
                 <span
-                    class="ml-2 rounded px-1.5 py-0.5 text-xs"
+                    class="ml-2 rounded px-1.5 py-0.5 align-middle text-xs font-normal"
                     :class="{
                         'bg-emerald-100 text-emerald-700':
                             payment.status === 'paid',

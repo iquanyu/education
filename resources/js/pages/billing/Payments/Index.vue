@@ -98,12 +98,18 @@ const applyFilter = (page = 1) => {
 <template>
     <Head title="缴费记录" />
 
-    <div class="space-y-6">
+    <div class="space-y-6 p-6">
         <div class="flex items-center justify-between">
-            <h1 class="text-lg font-semibold">缴费记录</h1>
+            <div>
+                <h1 class="text-2xl font-semibold tracking-tight">缴费记录</h1>
+                <p class="text-sm text-muted-foreground">
+                    共 {{ payments.total }} 笔
+                </p>
+            </div>
             <Link href="/admin/billing/payments/create">
-                <Button class="gap-1">
-                    <Plus class="size-4" /> 新建缴费
+                <Button size="sm">
+                    <Plus class="mr-2 h-4 w-4" />
+                    新建缴费
                 </Button>
             </Link>
         </div>

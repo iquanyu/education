@@ -79,7 +79,7 @@ const applyFilter = () => {
 <template>
     <Head title="欠费名单" />
 
-    <div class="space-y-6">
+    <div class="space-y-6 p-6">
         <div class="flex items-center justify-between">
             <h1 class="flex items-center gap-2 text-lg font-semibold">
                 <AlertTriangle class="size-5 text-amber-500" />

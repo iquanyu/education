@@ -181,7 +181,7 @@ const summaryCards = computed(() => [
 <template>
     <Head :title="reconciliation.name" />
 
-    <div class="space-y-6">
+    <div class="space-y-6 p-6">
         <div class="flex items-center justify-between">
             <div>
                 <h1 class="flex items-center gap-2 text-lg font-semibold">
