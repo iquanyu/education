@@ -6,6 +6,7 @@ use App\Domain\Access\AccessServiceProvider;
 use App\Domain\Attendance\AttendanceServiceProvider;
 use App\Domain\Billing\BillingServiceProvider;
 use App\Domain\Catalog\CatalogServiceProvider;
+use App\Domain\Communication\CommunicationServiceProvider;
 use App\Domain\Directory\DirectoryServiceProvider;
 use App\Domain\Enrollment\EnrollmentServiceProvider;
 use App\Domain\Scheduling\SchedulingServiceProvider;
@@ -26,6 +27,7 @@ class DomainServiceProvider extends ServiceProvider
         $this->app->register(AttendanceServiceProvider::class);
         $this->app->register(BillingServiceProvider::class);
         $this->app->register(CatalogServiceProvider::class);
+        $this->app->register(CommunicationServiceProvider::class);
         $this->app->register(DirectoryServiceProvider::class);
         $this->app->register(EnrollmentServiceProvider::class);
         $this->app->register(SchedulingServiceProvider::class);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Domain\Communication\Models\Notification;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -42,6 +43,10 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            // 顶栏铃铛未读角标（站内通知）
+            'unreadNotifications' => fn (): int => $request->user() !== null
+                ? Notification::query()->where('user_id', $request->user()->id)->where('is_read', false)->count()
+                : 0,
         ];
     }
 }

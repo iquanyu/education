@@ -17,3 +17,4 @@ require __DIR__.'/admin/scheduling.php';
 require __DIR__.'/admin/enrollment.php';
 require __DIR__.'/admin/attendance.php';
 require __DIR__.'/admin/billing.php';
+require __DIR__.'/admin/communication.php';

@@ -2,6 +2,7 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import {
     AlertTriangle,
+    Bell,
     BookOpen,
     Building2,
     CalendarCheck,
@@ -46,6 +47,11 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: '仪表盘',
         href: dashboard(),
         icon: LayoutGrid,
+    },
+    {
+        title: '通知中心',
+        href: '/admin/notifications',
+        icon: Bell,
     },
     ...(canManageOperations.value
         ? [

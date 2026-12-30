@@ -2,6 +2,9 @@
 
 namespace App\Domain\Scheduling\Actions;
 
+use App\Domain\Communication\Data\NotificationType;
+use App\Domain\Communication\Services\NotificationService;
+use App\Domain\Faculty\Models\Teacher;
 use App\Domain\Scheduling\Models\ClassSubstitution;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Models\User;
@@ -14,10 +17,12 @@ use Illuminate\Validation\ValidationException;
  *
  * 守卫：班级须已设任课教师；代课教师 ≠ 原任课；日期 ∈ 班级课表；
  * (class, date) updateOrCreate 覆盖更新。
- * 站内通知双教师是 Phase 6 Communication 预留点（Communication 域未建）。
+ * 站内通知双教师（Phase 6 Communication 预留点收口）。
  */
 class AssignSubstitution
 {
+    public function __construct(protected NotificationService $notifications) {}
+
     /**
      * @param  array<string, mixed>  $data
      */
@@ -53,7 +58,7 @@ class AssignSubstitution
 
             // class_date 传 Carbon（date cast 同款 'Y-m-d 00:00:00' 序列化，
             // 与存储格式一致才能命中既有行；传 Y-m-d 字符串会查不到导致唯一键冲突）
-            return ClassSubstitution::query()->updateOrCreate(
+            $substitution = ClassSubstitution::query()->updateOrCreate(
                 [
                     'course_class_id' => $class->id,
                     'class_date' => $date,
@@ -65,6 +70,37 @@ class AssignSubstitution
                     'note' => $validated['note'] ?? null,
                 ],
             );
+
+            $this->notifyTeachers($class, $date, (int) $validated['substitute_teacher_id']);
+
+            return $substitution;
         });
+    }
+
+    /**
+     * 通知原任课与代课教师（老仓 notifyTeachers 移植）。
+     */
+    protected function notifyTeachers(CourseClass $class, Carbon $date, int $substituteTeacherId): void
+    {
+        $substitute = Teacher::query()->with('user:id,name')->findOrFail($substituteTeacherId);
+        $original = Teacher::query()->with('user:id,name')->findOrFail($class->teacher_id);
+
+        $title = "代课安排：{$class->name}";
+        $content = "{$date->toDateString()} 「{$class->name}」由 {$substitute->name} 代课。";
+
+        foreach ([$original->user_id, $substitute->user_id] as $userId) {
+            if (! $userId) {
+                continue;
+            }
+
+            $this->notifications->send(
+                (int) $userId,
+                $title,
+                $content,
+                NotificationType::System,
+                "/admin/classes/{$class->id}",
+                $class,
+            );
+        }
     }
 }

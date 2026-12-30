@@ -6,6 +6,7 @@ use App\Domain\Billing\Data\LedgerType;
 use App\Domain\Billing\Models\StudentCreditLedger;
 use App\Domain\Billing\Services\CreditLedgerService;
 use App\Domain\Billing\Services\Installments\InstallmentService;
+use App\Domain\Communication\Services\ClassReminderService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -179,3 +180,17 @@ Artisan::command('credits:reverse-opening {--ledger= : 补录流水 ID} {--dry-r
 
     $this->info("冲正完成：{$ok} 笔，跳过 {$skipped} 笔。");
 })->purpose('Reverse opening credit ledgers with adjust entries');
+
+/**
+ * 课前提醒（老仓 classes:send-reminders，站内信口径——无微信外发）：
+ * 明日有课提醒 + 当日 2 小时内开课提醒；content 内嵌去重标记幂等。
+ * 发送与去重逻辑在 ClassReminderService（console.php 顶层函数会因
+ * Pest 重复 include 报 Cannot redeclare，不可在文件顶层声明函数）。
+ */
+Artisan::command('classes:send-reminders', function (ClassReminderService $reminders) {
+    $sent = $reminders->sendDueReminders();
+
+    $this->info("已发送 {$sent} 条课前提醒");
+})->purpose('Send in-app class reminders for tomorrow and classes starting within 2 hours')
+    ->hourly()
+    ->withoutOverlapping();
