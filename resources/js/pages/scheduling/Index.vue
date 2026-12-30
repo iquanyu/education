@@ -405,6 +405,17 @@ watch([search, statusFilter, courseFilter], () => {
                                         <DropdownMenuContent align="end">
                                             <DropdownMenuItem
                                                 class="cursor-pointer"
+                                                @click="
+                                                    router.get(
+                                                        `/admin/classes/${cls.id}`,
+                                                    )
+                                                "
+                                            >
+                                                <Users class="mr-2 h-4 w-4" />
+                                                名单
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                class="cursor-pointer"
                                                 @click="openEdit(cls)"
                                             >
                                                 <Pencil class="mr-2 h-4 w-4" />

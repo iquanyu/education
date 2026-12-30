@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Admin\Scheduling;
 
+use App\Domain\Access\Services\DtoRedactor;
 use App\Domain\Catalog\Query\CourseQuery;
 use App\Domain\Directory\Models\Classroom;
+use App\Domain\Enrollment\Query\RosterQuery;
 use App\Domain\Faculty\Models\Teacher;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Scheduling\Query\ClassQuery;
@@ -20,6 +22,8 @@ class CourseClassController extends Controller
         protected ClassQuery $query,
         protected ClassService $service,
         protected CourseQuery $courseQuery,
+        protected RosterQuery $rosterQuery,
+        protected DtoRedactor $redactor,
     ) {}
 
     public function index(Request $request): Response
@@ -34,6 +38,25 @@ class CourseClassController extends Controller
             'classrooms' => Classroom::query()->where('status', '!=', 'maintenance')
                 ->orderBy('name')->get(['id', 'name', 'capacity'])->map(fn ($c) => ['value' => $c->id, 'label' => $c->name, 'capacity' => $c->capacity])->values()->all(),
             'filters' => $request->only(['search', 'status', 'course_id']),
+        ]);
+    }
+
+    /**
+     * 班级详情：头部信息 + 在读名单（PII 按查看者脱敏）+ 转班目标。
+     */
+    public function show(Request $request, CourseClass $class): Response
+    {
+        $this->authorize('view', $class);
+
+        $roster = $this->redactor->redactAll(
+            $this->rosterQuery->forClass($class),
+            $request->user(),
+        );
+
+        return Inertia::render('scheduling/Show', [
+            'courseClass' => $this->query->detail($class),
+            'roster' => $roster->values()->all(),
+            'transferTargets' => $this->query->transferTargets($class->id),
         ]);
     }
 

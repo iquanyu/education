@@ -2,6 +2,7 @@
 
 namespace App\Domain\Scheduling\Query;
 
+use App\Domain\Scheduling\Data\ClassStatus;
 use App\Domain\Scheduling\Models\CourseClass;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
@@ -37,6 +38,41 @@ class ClassQuery
             ->orderByDesc('id')
             ->paginate((int) $request->input('per_page', 15))
             ->through(fn (CourseClass $class) => ClassListDto::from($class));
+    }
+
+    /**
+     * 班级详情（班级页头部）。
+     */
+    public function detail(CourseClass $class): ClassListDto
+    {
+        return ClassListDto::from(
+            $class->load(['course:id,name', 'teacher:id,name', 'classroom:id,name']),
+        );
+    }
+
+    /**
+     * 转班目标候选（开课中班级，排除自身）。
+     *
+     * @return list<array{value: int, label: string, courseId: int, courseName: string}>
+     */
+    public function transferTargets(int $excludeClassId): array
+    {
+        $targets = CourseClass::query()
+            ->where('status', ClassStatus::Active)
+            ->whereKeyNot($excludeClassId)
+            ->with('course:id,name')
+            ->orderBy('name')
+            ->limit(100)
+            ->get()
+            ->map(fn (CourseClass $class) => [
+                'value' => $class->id,
+                'label' => $class->name,
+                'courseId' => $class->course_id,
+                'courseName' => $class->course->name,
+            ])
+            ->all();
+
+        return array_values($targets);
     }
 }
 

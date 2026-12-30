@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Domain\Access\AccessServiceProvider;
 use App\Domain\Catalog\CatalogServiceProvider;
 use App\Domain\Directory\DirectoryServiceProvider;
+use App\Domain\Enrollment\EnrollmentServiceProvider;
 use App\Domain\Scheduling\SchedulingServiceProvider;
 use App\Domain\Student\StudentServiceProvider;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +23,7 @@ class DomainServiceProvider extends ServiceProvider
         $this->app->register(AccessServiceProvider::class);
         $this->app->register(CatalogServiceProvider::class);
         $this->app->register(DirectoryServiceProvider::class);
+        $this->app->register(EnrollmentServiceProvider::class);
         $this->app->register(SchedulingServiceProvider::class);
         $this->app->register(StudentServiceProvider::class);
     }

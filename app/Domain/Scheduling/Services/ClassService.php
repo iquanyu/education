@@ -74,7 +74,7 @@ class ClassService
     }
 
     /**
-     * 删除保护：有报名的班级拒删（enrollments Phase 2 后接线）。
+     * 删除保护：有报名（含历史）或已结课的班级拒删——报名是交付历史载体。
      */
     public function delete(CourseClass $class): void
     {
@@ -82,6 +82,12 @@ class ClassService
             if ($class->status === ClassStatus::Finished) {
                 throw ValidationException::withMessages([
                     'class' => '班级已结课，只能查看历史，不能删除',
+                ]);
+            }
+
+            if ($class->enrollments()->exists()) {
+                throw ValidationException::withMessages([
+                    'class' => '班级已有学员报名记录，不能删除',
                 ]);
             }
 

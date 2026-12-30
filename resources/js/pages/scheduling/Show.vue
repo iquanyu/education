@@ -1,0 +1,694 @@
+<script setup lang="ts">
+import { Head, router } from '@inertiajs/vue3';
+import {
+    ArrowLeft,
+    ArrowRightLeft,
+    BadgeCheck,
+    CalendarDays,
+    Clock,
+    DoorOpen,
+    MapPin,
+    Plus,
+    Search,
+    UserMinus,
+    UserPlus,
+    Users,
+} from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
+import { usePage } from '@inertiajs/vue3';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import type { BreadcrumbItem } from '@/types';
+
+interface ClassDetail {
+    id: number;
+    courseName: string;
+    name: string;
+    teacherName: string | null;
+    classroomName: string | null;
+    startTime: string;
+    endTime: string;
+    maxStudents: number;
+    lessonsCount: number;
+    firstDate: string | null;
+    lastDate: string | null;
+    status: string;
+}
+
+interface RosterEntry {
+    id: number;
+    studentId: number;
+    studentName: string;
+    grade: string | null;
+    genderLabel: string | null;
+    parentName: string | null;
+    parentPhone: string | null;
+    status: string;
+    statusLabel: string;
+    paymentStatus: string;
+    paymentStatusLabel: string;
+    trialAt: string | null;
+    enrolledAt: string | null;
+    confirmedAt: string | null;
+    droppedAt: string | null;
+    dropReason: string | null;
+    remark: string | null;
+}
+
+interface TransferTarget {
+    value: number;
+    label: string;
+    courseId: number;
+    courseName: string;
+}
+
+const props = defineProps<{
+    courseClass: ClassDetail;
+    roster: RosterEntry[];
+    transferTargets: TransferTarget[];
+}>();
+
+const page = usePage();
+const canManageOperations = computed(() => {
+    const role = (page.props.auth.user as { role?: string } | undefined)?.role;
+    return role === 'admin' || role === 'staff';
+});
+
+defineOptions({
+    layout: {
+        breadcrumbs: [
+            { title: '班级管理', href: '/admin/classes' },
+            { title: '班级详情', href: '/admin/classes' },
+        ] satisfies BreadcrumbItem[],
+    },
+});
+
+const activeCount = computed(
+    () => props.roster.filter((e) => e.status === 'active').length,
+);
+
+const capacityLabel = computed(() =>
+    props.courseClass.maxStudents > 0
+        ? `${activeCount.value} / ${props.courseClass.maxStudents}`
+        : `${activeCount.value} / 不限`,
+);
+
+const statusBadgeClass: Record<string, string> = {
+    active: 'bg-emerald-100 text-emerald-700',
+    inactive: 'bg-amber-100 text-amber-700',
+    finished: 'bg-muted text-muted-foreground',
+};
+
+const rosterStatusBadgeClass: Record<string, string> = {
+    active: 'bg-emerald-100 text-emerald-700',
+    finished: 'bg-blue-100 text-blue-700',
+    dropped: 'bg-muted text-muted-foreground',
+};
+
+const paymentBadgeClass: Record<string, string> = {
+    trial: 'bg-amber-100 text-amber-700',
+    pending_payment: 'bg-orange-100 text-orange-700',
+    paid: 'bg-emerald-100 text-emerald-700',
+    overdue: 'bg-red-100 text-red-700',
+};
+
+// ---- 报名/试听对话框 ----
+const showEnrollDialog = ref(false);
+const enrollIntent = ref<'enroll' | 'trial'>('enroll');
+const enrollSearch = ref('');
+const enrollCandidates = ref<
+    { value: number; label: string; grade: string | null }[]
+>([]);
+const enrollStudentId = ref<string>('0');
+const enrollTrialSource = ref('');
+const enrollDueDate = ref('');
+const enrollRemark = ref('');
+const enrollProcessing = ref(false);
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+const fetchCandidates = async (search: string) => {
+    try {
+        const res = await fetch(
+            `/admin/classes/${props.courseClass.id}/enrollments/candidates?search=${encodeURIComponent(search)}`,
+            { headers: { Accept: 'application/json' } },
+        );
+        const data = (await res.json()) as {
+            students: { value: number; label: string; grade: string | null }[];
+        };
+        enrollCandidates.value = data.students;
+        if (data.students.length > 0) {
+            enrollStudentId.value = String(data.students[0]!.value);
+        } else {
+            enrollStudentId.value = '0';
+        }
+    } catch {
+        enrollCandidates.value = [];
+    }
+};
+
+watch(enrollSearch, (v) => {
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => fetchCandidates(v), 300);
+});
+
+const openEnroll = (intent: 'enroll' | 'trial') => {
+    enrollIntent.value = intent;
+    enrollSearch.value = '';
+    enrollStudentId.value = '0';
+    enrollTrialSource.value = '';
+    enrollDueDate.value = '';
+    enrollRemark.value = '';
+    enrollCandidates.value = [];
+    fetchCandidates('');
+    showEnrollDialog.value = true;
+};
+
+const submitEnroll = () => {
+    if (enrollStudentId.value === '0') return;
+    enrollProcessing.value = true;
+
+    router.post(
+        `/admin/classes/${props.courseClass.id}/enrollments`,
+        {
+            student_id: Number(enrollStudentId.value),
+            intent: enrollIntent.value,
+            trial_source:
+                enrollIntent.value === 'trial' ? enrollTrialSource.value : null,
+            due_date: enrollDueDate.value || null,
+            remark: enrollRemark.value || null,
+        },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                enrollProcessing.value = false;
+            },
+            onSuccess: () => {
+                showEnrollDialog.value = false;
+            },
+        },
+    );
+};
+
+// ---- 确认报名 ----
+const confirming = ref<RosterEntry | null>(null);
+
+const submitConfirm = () => {
+    if (!confirming.value) return;
+    router.patch(
+        `/admin/enrollments/${confirming.value.id}/confirm`,
+        {},
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                confirming.value = null;
+            },
+        },
+    );
+};
+
+// ---- 退班 ----
+const dropping = ref<RosterEntry | null>(null);
+const dropReason = ref('');
+
+const submitDrop = () => {
+    if (!dropping.value) return;
+    router.delete(`/admin/enrollments/${dropping.value.id}`, {
+        data: { drop_reason: dropReason.value || null },
+        preserveScroll: true,
+        onSuccess: () => {
+            dropping.value = null;
+            dropReason.value = '';
+        },
+    });
+};
+
+// ---- 转班 ----
+const transferring = ref<RosterEntry | null>(null);
+const transferTarget = ref('0');
+const transferEffectiveOn = ref('');
+const transferNote = ref('');
+
+const openTransfer = (entry: RosterEntry) => {
+    transferring.value = entry;
+    transferTarget.value =
+        props.transferTargets.length > 0
+            ? String(props.transferTargets[0]!.value)
+            : '0';
+    transferEffectiveOn.value = new Date().toISOString().slice(0, 10);
+    transferNote.value = '';
+};
+
+const submitTransfer = () => {
+    if (!transferring.value || transferTarget.value === '0') return;
+    router.post(
+        '/admin/enrollments/transfer',
+        {
+            student_id: transferring.value.studentId,
+            from_class_id: props.courseClass.id,
+            to_class_id: Number(transferTarget.value),
+            effective_on: transferEffectiveOn.value,
+            note: transferNote.value || null,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                transferring.value = null;
+            },
+        },
+    );
+};
+</script>
+
+<template>
+    <Head :title="`班级 · ${courseClass.name}`" />
+
+    <div class="space-y-6 p-6">
+        <!-- 头部：班级信息 -->
+        <div class="flex items-center justify-between">
+            <Button
+                variant="ghost"
+                size="sm"
+                class="gap-1"
+                @click="router.get('/admin/classes')"
+            >
+                <ArrowLeft class="size-4" /> 返回班级列表
+            </Button>
+            <div v-if="canManageOperations" class="flex gap-2">
+                <Button size="sm" class="gap-1" @click="openEnroll('enroll')">
+                    <UserPlus class="size-4" /> 报名
+                </Button>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    class="gap-1"
+                    @click="openEnroll('trial')"
+                >
+                    <Search class="size-4" /> 试听登记
+                </Button>
+            </div>
+        </div>
+
+        <Card>
+            <CardContent class="grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-4">
+                <div class="space-y-1">
+                    <p class="text-xs text-muted-foreground">课程 / 班级</p>
+                    <p class="font-medium">
+                        {{ courseClass.courseName }} · {{ courseClass.name }}
+                    </p>
+                </div>
+                <div class="space-y-1">
+                    <p class="text-xs text-muted-foreground">授课教师</p>
+                    <p class="flex items-center gap-1 font-medium">
+                        <Users class="size-3.5 text-muted-foreground" />
+                        {{ courseClass.teacherName || '未安排' }}
+                    </p>
+                </div>
+                <div class="space-y-1">
+                    <p class="text-xs text-muted-foreground">时间 / 教室</p>
+                    <p class="flex items-center gap-1 font-medium">
+                        <Clock class="size-3.5 text-muted-foreground" />
+                        {{ courseClass.startTime }}-{{ courseClass.endTime }}
+                        <MapPin
+                            v-if="courseClass.classroomName"
+                            class="size-3.5 text-muted-foreground"
+                        />
+                        {{ courseClass.classroomName || '' }}
+                    </p>
+                </div>
+                <div class="space-y-1">
+                    <p class="text-xs text-muted-foreground">
+                        课次 / 人数 / 状态
+                    </p>
+                    <p class="flex items-center gap-2 font-medium">
+                        <CalendarDays class="size-3.5 text-muted-foreground" />
+                        {{ courseClass.lessonsCount }} 课次（{{
+                            courseClass.firstDate
+                        }}
+                        ~ {{ courseClass.lastDate }}）
+                        <span
+                            class="rounded px-1.5 py-0.5 text-xs"
+                            :class="statusBadgeClass[courseClass.status]"
+                        >
+                            {{
+                                courseClass.status === 'active'
+                                    ? '开课中'
+                                    : courseClass.status === 'inactive'
+                                      ? '已停课'
+                                      : '已结课'
+                            }}
+                        </span>
+                        <span class="text-muted-foreground">
+                            {{ capacityLabel }}
+                        </span>
+                    </p>
+                </div>
+            </CardContent>
+        </Card>
+
+        <!-- 名单表 -->
+        <Card>
+            <CardContent class="p-0">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>学员</TableHead>
+                            <TableHead>家长</TableHead>
+                            <TableHead>报名状态</TableHead>
+                            <TableHead>缴费状态</TableHead>
+                            <TableHead>试听 / 报名 / 确认</TableHead>
+                            <TableHead
+                                v-if="canManageOperations"
+                                class="text-right"
+                            >
+                                操作
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        <TableRow v-if="roster.length === 0">
+                            <TableCell
+                                :colspan="canManageOperations ? 6 : 5"
+                                class="h-24 text-center text-muted-foreground"
+                            >
+                                暂无学员，点击右上角「报名」添加
+                            </TableCell>
+                        </TableRow>
+                        <TableRow
+                            v-for="entry in roster"
+                            :key="entry.id"
+                            :class="
+                                entry.status !== 'active' ? 'opacity-60' : ''
+                            "
+                        >
+                            <TableCell>
+                                <div class="font-medium">
+                                    {{ entry.studentName }}
+                                </div>
+                                <div class="text-xs text-muted-foreground">
+                                    {{ entry.grade || '年级未填' }}
+                                    {{ entry.genderLabel || '' }}
+                                </div>
+                                <div
+                                    v-if="entry.status === 'dropped'"
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    {{ entry.droppedAt }} 退班{{
+                                        entry.dropReason
+                                            ? `（${entry.dropReason}）`
+                                            : ''
+                                    }}
+                                </div>
+                            </TableCell>
+                            <TableCell>
+                                <div>{{ entry.parentName || '-' }}</div>
+                                <div class="text-xs text-muted-foreground">
+                                    {{ entry.parentPhone || '-' }}
+                                </div>
+                            </TableCell>
+                            <TableCell>
+                                <span
+                                    class="rounded px-1.5 py-0.5 text-xs"
+                                    :class="
+                                        rosterStatusBadgeClass[entry.status]
+                                    "
+                                >
+                                    {{ entry.statusLabel }}
+                                </span>
+                            </TableCell>
+                            <TableCell>
+                                <span
+                                    class="rounded px-1.5 py-0.5 text-xs"
+                                    :class="
+                                        paymentBadgeClass[entry.paymentStatus]
+                                    "
+                                >
+                                    {{ entry.paymentStatusLabel }}
+                                </span>
+                            </TableCell>
+                            <TableCell class="text-xs text-muted-foreground">
+                                {{ entry.trialAt || '—' }} /
+                                {{ entry.enrolledAt || '—' }} /
+                                {{ entry.confirmedAt || '—' }}
+                            </TableCell>
+                            <TableCell
+                                v-if="canManageOperations"
+                                class="text-right"
+                            >
+                                <div
+                                    v-if="entry.status === 'active'"
+                                    class="flex justify-end gap-1"
+                                >
+                                    <Button
+                                        v-if="!entry.confirmedAt"
+                                        variant="ghost"
+                                        size="sm"
+                                        class="gap-1"
+                                        @click="confirming = entry"
+                                    >
+                                        <BadgeCheck class="size-4" /> 确认
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        class="gap-1"
+                                        @click="openTransfer(entry)"
+                                    >
+                                        <ArrowRightLeft class="size-4" /> 转班
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        class="gap-1 text-destructive"
+                                        @click="dropping = entry"
+                                    >
+                                        <UserMinus class="size-4" /> 退班
+                                    </Button>
+                                </div>
+                                <span
+                                    v-else
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    —
+                                </span>
+                            </TableCell>
+                        </TableRow>
+                    </TableBody>
+                </Table>
+            </CardContent>
+        </Card>
+    </div>
+
+    <!-- 报名/试听对话框 -->
+    <Dialog :open="showEnrollDialog" @update:open="showEnrollDialog = $event">
+        <DialogContent class="sm:max-w-lg">
+            <DialogHeader>
+                <DialogTitle>
+                    {{ enrollIntent === 'trial' ? '试听登记' : '学员报名' }} ·
+                    {{ courseClass.name }}
+                </DialogTitle>
+            </DialogHeader>
+            <div class="space-y-4">
+                <div class="grid gap-2">
+                    <Label for="enroll-search"
+                        >搜索学员（姓名 / 家长手机号）</Label
+                    >
+                    <Input
+                        id="enroll-search"
+                        v-model="enrollSearch"
+                        placeholder="输入至少 2 个字开始搜索"
+                    />
+                    <Select v-model="enrollStudentId">
+                        <SelectTrigger>
+                            <SelectValue
+                                :placeholder="
+                                    enrollCandidates.length === 0
+                                        ? '无匹配学员'
+                                        : '选择学员'
+                                "
+                            />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="c in enrollCandidates"
+                                :key="c.value"
+                                :value="String(c.value)"
+                            >
+                                {{ c.label
+                                }}{{ c.grade ? `（${c.grade}）` : '' }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <p
+                        v-if="enrollCandidates.length === 0"
+                        class="text-xs text-muted-foreground"
+                    >
+                        没有可报名学员（已在班内的不显示；新学员请先在学员管理建档）
+                    </p>
+                </div>
+
+                <div v-if="enrollIntent === 'trial'" class="grid gap-2">
+                    <Label for="trial-source">试听来源</Label>
+                    <Input
+                        id="trial-source"
+                        v-model="enrollTrialSource"
+                        placeholder="如：家长转介绍 / 大众点评 / 地推"
+                    />
+                </div>
+
+                <div class="grid gap-2">
+                    <Label for="due-date">缴费截止日（可空）</Label>
+                    <Input id="due-date" v-model="enrollDueDate" type="date" />
+                </div>
+
+                <div class="grid gap-2">
+                    <Label for="enroll-remark">备注</Label>
+                    <Textarea
+                        id="enroll-remark"
+                        v-model="enrollRemark"
+                        rows="2"
+                        placeholder="报名备注"
+                    />
+                </div>
+            </div>
+            <DialogFooter>
+                <Button variant="outline" @click="showEnrollDialog = false">
+                    取消
+                </Button>
+                <Button
+                    :disabled="enrollStudentId === '0' || enrollProcessing"
+                    @click="submitEnroll"
+                >
+                    <Plus class="size-4" />
+                    {{ enrollIntent === 'trial' ? '登记试听' : '确认报名' }}
+                </Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+
+    <!-- 确认报名对话框 -->
+    <ConfirmDialog
+        :open="confirming !== null"
+        title="确认报名"
+        :description="`将「${confirming?.studentName ?? ''}」标记为已确认报名（试听状态转为待缴费）。`"
+        confirm-text="确认报名"
+        @confirm="submitConfirm"
+        @cancel="confirming = null"
+    />
+
+    <!-- 退班对话框 -->
+    <Dialog
+        :open="dropping !== null"
+        @update:open="dropping = $event ? dropping : null"
+    >
+        <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>退班 · {{ dropping?.studentName }}</DialogTitle>
+            </DialogHeader>
+            <div class="grid gap-2">
+                <Label for="drop-reason">退班原因（留痕，不可抹除）</Label>
+                <Input
+                    id="drop-reason"
+                    v-model="dropReason"
+                    placeholder="如：课程不合适 / 搬家"
+                />
+            </div>
+            <DialogFooter>
+                <Button variant="outline" @click="dropping = null">取消</Button>
+                <Button variant="destructive" @click="submitDrop">
+                    确认退班
+                </Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+
+    <!-- 转班对话框 -->
+    <Dialog
+        :open="transferring !== null"
+        @update:open="transferring = $event ? transferring : null"
+    >
+        <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle
+                    >转班 · {{ transferring?.studentName }}</DialogTitle
+                >
+            </DialogHeader>
+            <div class="space-y-4">
+                <div class="grid gap-2">
+                    <Label>目标班级</Label>
+                    <Select v-model="transferTarget">
+                        <SelectTrigger>
+                            <SelectValue placeholder="选择目标班级" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="t in transferTargets"
+                                :key="t.value"
+                                :value="String(t.value)"
+                            >
+                                {{ t.courseName }} · {{ t.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <p class="text-xs text-muted-foreground">
+                        跨课程转班当前只挪报名关系；课时余额迁移在计费模块上线后支持。
+                    </p>
+                </div>
+                <div class="grid gap-2">
+                    <Label for="effective-on">生效日期</Label>
+                    <Input
+                        id="effective-on"
+                        v-model="transferEffectiveOn"
+                        type="date"
+                    />
+                </div>
+                <div class="grid gap-2">
+                    <Label for="transfer-note">备注</Label>
+                    <Textarea
+                        id="transfer-note"
+                        v-model="transferNote"
+                        rows="2"
+                        placeholder="转班原因 / 备注"
+                    />
+                </div>
+            </div>
+            <DialogFooter>
+                <Button variant="outline" @click="transferring = null">
+                    取消
+                </Button>
+                <Button
+                    :disabled="transferTarget === '0'"
+                    @click="submitTransfer"
+                >
+                    <ArrowRightLeft class="size-4" /> 确认转班
+                </Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+</template>

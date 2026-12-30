@@ -4,10 +4,13 @@ namespace App\Domain\Scheduling\Models;
 
 use App\Domain\Catalog\Models\Course;
 use App\Domain\Directory\Models\Classroom;
+use App\Domain\Enrollment\Data\EnrollmentStatus;
+use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Faculty\Models\Teacher;
 use App\Domain\Scheduling\Data\ClassStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -80,5 +83,25 @@ class CourseClass extends Model
     public function classroom(): BelongsTo
     {
         return $this->belongsTo(Classroom::class);
+    }
+
+    /**
+     * 班级报名记录（Enrollment 域；删除保护依赖此关系）。
+     *
+     * @return HasMany<Enrollment, $this>
+     */
+    public function enrollments(): HasMany
+    {
+        return $this->hasMany(Enrollment::class, 'course_class_id');
+    }
+
+    /**
+     * 在读报名数（容量校验用）。
+     */
+    public function activeEnrollmentCount(): int
+    {
+        return (int) $this->enrollments()
+            ->where('status', EnrollmentStatus::Active)
+            ->count();
     }
 }

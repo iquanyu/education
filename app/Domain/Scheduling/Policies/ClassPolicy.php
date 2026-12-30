@@ -20,7 +20,14 @@ class ClassPolicy
 
     public function view(User $user, CourseClass $class): bool
     {
-        return $user->canAccessAdmin();
+        if ($user->canManageOperations()) {
+            return true;
+        }
+
+        // 教师只能查看自己任教的班级（无任教班级则一律 403）
+        $teacher = $user->teacher;
+
+        return $teacher !== null && $class->teacher_id === $teacher->id;
     }
 
     public function create(User $user): bool

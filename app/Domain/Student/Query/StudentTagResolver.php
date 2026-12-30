@@ -10,9 +10,9 @@ use Illuminate\Support\Facades\Schema;
 /**
  * 四标签推导（矩阵 §1：纯推导不落库）。
  *
- * Phase 1：报名表（enrollments）尚未落地，四标签暂以学员自身数据推导——
- * 无报名数据时全员为「未成单」。Phase 2 enrollments 落地后，
- * hasActiveEnrollment / hasAnyEnrollment / hasLeftSnapshot 切换到真实报名查询。
+ * enrollments 已接线（Phase 2）：active 报名 → 在读；离校快照 → 离校；
+ * 仅历史报名（无 active）→ 已结课未离校；无报名 → 未成单。
+ * student_finish_reports 离校快照 Phase 7 落地，当前探测降级为 false。
  */
 class StudentTagResolver
 {
@@ -37,17 +37,59 @@ class StudentTagResolver
     }
 
     /**
-     * 列表批量推导（单查询 group by，避免 N+1）。
+     * 列表批量推导（三条分组查询，避免逐学员 N+1）。
+     *
+     * 优先级与 resolve() 一致：在读 > 离校 > 有历史 > 未成单。
      *
      * @param  iterable<int, Student>  $students
      * @return array<int, StudentTag> key = student id
      */
     public function resolveMany(iterable $students): array
     {
+        $ids = [];
+        foreach ($students as $student) {
+            $ids[] = $student->id;
+        }
+
+        if ($ids === []) {
+            return [];
+        }
+
         $tags = [];
 
-        foreach ($students as $student) {
-            $tags[$student->id] = $this->resolve($student);
+        $enrolledIds = $this->enrollmentsTableExists()
+            ? DB::table('enrollments')
+                ->whereIn('student_id', $ids)
+                ->where('status', 'active')
+                ->pluck('student_id')
+                ->all()
+            : [];
+
+        $leftIds = $this->finishReportsTableExists()
+            ? DB::table('student_finish_reports')
+                ->whereIn('student_id', $ids)
+                ->pluck('student_id')
+                ->all()
+            : [];
+
+        $anyIds = $this->enrollmentsTableExists()
+            ? DB::table('enrollments')
+                ->whereIn('student_id', $ids)
+                ->pluck('student_id')
+                ->all()
+            : [];
+
+        $enrolled = array_flip($enrolledIds);
+        $left = array_flip($leftIds);
+        $any = array_flip($anyIds);
+
+        foreach ($ids as $id) {
+            $tags[$id] = match (true) {
+                isset($enrolled[$id]) => StudentTag::Enrolled,
+                isset($left[$id]) => StudentTag::Left,
+                isset($any[$id]) => StudentTag::FinishedNotLeft,
+                default => StudentTag::NoEnrollment,
+            };
         }
 
         return $tags;

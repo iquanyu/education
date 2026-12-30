@@ -4,11 +4,13 @@ namespace App\Models;
 
 use App\Domain\Access\Data\UserRole;
 use App\Domain\Access\Services\AccessControl;
+use App\Domain\Faculty\Models\Teacher;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -74,5 +76,15 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function canManageOperations(): bool
     {
         return app(AccessControl::class)->canManage($this);
+    }
+
+    /**
+     * 关联教师档案（Faculty 域；教师角色用户 1:1，无登录账号的教师无 User）。
+     *
+     * @return HasOne<Teacher, $this>
+     */
+    public function teacher(): HasOne
+    {
+        return $this->hasOne(Teacher::class);
     }
 }
