@@ -74,6 +74,7 @@ class FacultyDemoSeeder extends Seeder
                 'email' => $email,
                 'role' => $role->value,
                 'password' => Hash::make('password'),
+                'email_verified_at' => now(),
             ],
         );
     }
