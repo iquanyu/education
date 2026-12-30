@@ -12,6 +12,8 @@ import {
     Landmark,
     LayoutGrid,
     MapPin,
+    ScrollText,
+    Settings,
     TrendingUp,
     UserCheck,
     Users,
@@ -137,6 +139,23 @@ const mainNavItems = computed<NavItem[]>(() => [
                   title: '教师管理',
                   href: '/admin/teachers',
                   icon: UserCheck,
+              } satisfies NavItem,
+              {
+                  title: '运营管理',
+                  href: '#',
+                  icon: Settings,
+                  children: [
+                      {
+                          title: '操作日志',
+                          href: '/admin/operation-logs',
+                          icon: ScrollText,
+                      },
+                      {
+                          title: '参数中心',
+                          href: '/admin/system-settings',
+                          icon: Settings,
+                      },
+                  ],
               } satisfies NavItem,
           ]
         : []),

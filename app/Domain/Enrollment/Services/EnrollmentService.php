@@ -6,6 +6,8 @@ use App\Domain\Billing\Services\CreditLedgerService;
 use App\Domain\Enrollment\Data\EnrollmentStatus;
 use App\Domain\Enrollment\Data\PaymentStatus;
 use App\Domain\Enrollment\Models\Enrollment;
+use App\Domain\Operations\Models\OperationLog;
+use App\Domain\Operations\Services\OperationLogService;
 use App\Domain\Scheduling\Data\ClassStatus;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
@@ -89,10 +91,16 @@ class EnrollmentService
                     ...$intentFields,
                 ]);
 
+                OperationLogService::logEnroll(
+                    OperationLog::MODULE_ENROLLMENT,
+                    "「{$student->name}」报名「{$class->name}」（复用历史报名行）",
+                    $existing,
+                );
+
                 return $existing;
             }
 
-            return Enrollment::create([
+            $enrollment = Enrollment::create([
                 'course_class_id' => $class->id,
                 'course_id' => $class->course_id,
                 'student_id' => $student->id,
@@ -101,6 +109,14 @@ class EnrollmentService
                 'remark' => $validated['remark'] ?? null,
                 ...$intentFields,
             ]);
+
+            OperationLogService::logEnroll(
+                OperationLog::MODULE_ENROLLMENT,
+                "「{$student->name}」报名「{$class->name}」",
+                $enrollment,
+            );
+
+            return $enrollment;
         });
     }
 
@@ -159,6 +175,12 @@ class EnrollmentService
                 'dropped_at' => today(),
                 'drop_reason' => $validated['drop_reason'] ?? null,
             ]);
+
+            OperationLogService::logWithdraw(
+                OperationLog::MODULE_ENROLLMENT,
+                "「{$enrollment->student->name}」退出「{$enrollment->courseClass->name}」",
+                $enrollment,
+            );
         });
 
         return $enrollment;
@@ -265,6 +287,14 @@ class EnrollmentService
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+
+            OperationLogService::log(
+                OperationLog::MODULE_ENROLLMENT,
+                OperationLog::ACTION_TRANSFER,
+                "「{$student->name}」由「{$fromClass->name}」转班至「{$toClass->name}」（结转 {$lessonsMoved} 节）",
+                $toEnrollment->getMorphClass(),
+                $toEnrollment->id,
+            );
 
             return $toEnrollment;
         });

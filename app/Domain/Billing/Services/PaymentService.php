@@ -14,6 +14,8 @@ use App\Domain\Catalog\Data\CourseStatus;
 use App\Domain\Enrollment\Data\EnrollmentStatus;
 use App\Domain\Enrollment\Data\PaymentStatus as EnrollmentPaymentStatus;
 use App\Domain\Enrollment\Models\Enrollment;
+use App\Domain\Operations\Models\OperationLog;
+use App\Domain\Operations\Services\OperationLogService;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
 use App\Models\User;
@@ -264,6 +266,12 @@ class PaymentService
         // 资金写操作统一升版财务报表缓存
         FinancialStatsService::forgetReportCache();
 
+        OperationLogService::logCreate(
+            OperationLog::MODULE_BILLING,
+            "「{$student->name}」缴费 ¥{$payment->final_amount}（{$payment->billing_mode->value}）",
+            $payment,
+        );
+
         return $payment;
     }
 
@@ -394,6 +402,14 @@ class PaymentService
         });
 
         FinancialStatsService::forgetReportCache();
+
+        OperationLogService::log(
+            OperationLog::MODULE_BILLING,
+            OperationLog::ACTION_REFUND,
+            "「{$payment->student->name}」退费 ¥{$refunded->refunded_amount}",
+            $payment->getMorphClass(),
+            $payment->id,
+        );
 
         return $refunded;
     }

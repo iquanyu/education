@@ -2,6 +2,8 @@
 
 namespace App\Domain\Student\Services;
 
+use App\Domain\Operations\Models\OperationLog;
+use App\Domain\Operations\Services\OperationLogService;
 use App\Domain\Student\Data\SchoolStage;
 use App\Domain\Student\Models\Student;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +19,17 @@ class StudentService
      */
     public function create(array $data): Student
     {
-        return DB::transaction(fn () => Student::create($data));
+        return DB::transaction(function () use ($data): Student {
+            $student = Student::create($data);
+
+            OperationLogService::logCreate(
+                OperationLog::MODULE_STUDENT,
+                "新建学员 {$student->name}",
+                $student,
+            );
+
+            return $student;
+        });
     }
 
     /**
@@ -25,7 +37,18 @@ class StudentService
      */
     public function update(Student $student, array $data): Student
     {
-        DB::transaction(fn () => $student->update($data));
+        DB::transaction(function () use ($student, $data): void {
+            $old = $student->toArray();
+            $student->update($data);
+
+            OperationLogService::logUpdate(
+                OperationLog::MODULE_STUDENT,
+                "更新学员 {$student->name}",
+                $student,
+                $old,
+                $student->toArray(),
+            );
+        });
 
         return $student;
     }
@@ -35,7 +58,15 @@ class StudentService
      */
     public function delete(Student $student): void
     {
-        DB::transaction(fn () => $student->delete());
+        DB::transaction(function () use ($student): void {
+            OperationLogService::logDelete(
+                OperationLog::MODULE_STUDENT,
+                "删除学员 {$student->name}",
+                $student,
+            );
+
+            $student->delete();
+        });
     }
 
     /**

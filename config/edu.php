@@ -21,4 +21,15 @@ return [
     // 健康度考勤回看天数
     'health_attendance_days' => 30,
 
+    // 仪表盘「即将上课」向前看多少天
+    'dashboard' => [
+        'upcoming_class_days' => 7,
+
+        // 「即将结课」向后看多少天
+        'expiring_class_days' => 30,
+
+        // 结课后多少天内仍列入「未续费」提醒
+        'unrenewed_days' => 60,
+    ],
+
 ];
