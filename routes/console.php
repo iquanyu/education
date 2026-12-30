@@ -7,6 +7,7 @@ use App\Domain\Billing\Models\StudentCreditLedger;
 use App\Domain\Billing\Services\CreditLedgerService;
 use App\Domain\Billing\Services\Installments\InstallmentService;
 use App\Domain\Communication\Services\ClassReminderService;
+use App\Domain\Finishing\Services\CourseFinishBalanceService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -194,3 +195,45 @@ Artisan::command('classes:send-reminders', function (ClassReminderService $remin
 })->purpose('Send in-app class reminders for tomorrow and classes starting within 2 hours')
     ->hourly()
     ->withoutOverlapping();
+
+/**
+ * 结课余额对账修复（老仓 course-finish:reconcile-balances）：
+ * 结课后余额变动导致无法处置的 pending 台账可重算（resync）或作废（void）。
+ */
+Artisan::command('course-finish:reconcile-balances {--apply : 实际写库修复（默认仅预览）} {--course= : 仅处理指定课程 ID}', function (CourseFinishBalanceService $balances) {
+    $apply = (bool) $this->option('apply');
+    $courseId = $this->option('course') !== null ? (int) $this->option('course') : null;
+
+    $rows = $balances->reconcilePending($apply, $courseId);
+
+    if ($rows === []) {
+        $this->info('所有待处理台账与当前余额一致，无需修复');
+
+        return;
+    }
+
+    $this->table(
+        ['台账ID', '学员', '课程', '台账课次', '当前余额', '处理', '说明'],
+        array_map(fn (array $row): array => [
+            $row['balance_id'],
+            $row['student_name'],
+            $row['course_name'],
+            $row['ledger_lessons'],
+            $row['current_balance'],
+            $row['action'],
+            $row['detail'],
+        ], $rows),
+    );
+
+    $manual = array_filter($rows, fn (array $row): bool => $row['action'] === 'manual');
+
+    if (! $apply) {
+        $this->warn('当前为预览模式，未写库；确认无误后加 --apply 执行修复');
+    } else {
+        $this->info('已修复 '.count(array_filter($rows, fn (array $row): bool => $row['action'] !== 'manual')).' 条台账');
+    }
+
+    if ($manual !== []) {
+        $this->warn('有 '.count($manual).' 条需人工核查流水后再处理');
+    }
+})->purpose('Reconcile pending course-finish balances that drifted after finishing');

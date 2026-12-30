@@ -2,6 +2,7 @@
 
 namespace App\Domain\Finishing\Models;
 
+use App\Domain\Billing\Models\PaymentRefund;
 use App\Domain\Catalog\Models\Course;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
@@ -101,5 +102,17 @@ class CourseFinishBalance extends Model
     public function handler(): BelongsTo
     {
         return $this->belongsTo(User::class, 'handled_by');
+    }
+
+    /** @return BelongsTo<CourseClass, $this> */
+    public function targetClass(): BelongsTo
+    {
+        return $this->belongsTo(CourseClass::class, 'target_class_id');
+    }
+
+    /** @return BelongsTo<PaymentRefund, $this> */
+    public function refund(): BelongsTo
+    {
+        return $this->belongsTo(PaymentRefund::class, 'refund_id');
     }
 }

@@ -108,12 +108,22 @@ const statusBadgeClass: Record<string, string> = {
                 <CardTitle class="text-base"
                     >班级列表（{{ course.classes.length }}）</CardTitle
                 >
-                <Link
-                    v-if="course.status === 'active'"
-                    :href="`/admin/courses/${course.id}/finish`"
-                >
-                    <Button size="sm">课程结课</Button>
-                </Link>
+                <div class="flex gap-2">
+                    <Link
+                        v-if="course.status === 'active'"
+                        :href="`/admin/courses/${course.id}/finish`"
+                    >
+                        <Button size="sm">课程结课</Button>
+                    </Link>
+                    <Link
+                        v-else
+                        :href="`/admin/courses/${course.id}/finish-balances`"
+                    >
+                        <Button size="sm" variant="outline"
+                            >结课余额台账</Button
+                        >
+                    </Link>
+                </div>
             </CardHeader>
             <CardContent class="p-0">
                 <Table>
