@@ -96,6 +96,26 @@ class CourseClass extends Model
     }
 
     /**
+     * 停课区间记录（多次停复课各自留痕；SuspendClass/ResumeClass 是唯一写入口）。
+     *
+     * @return HasMany<CourseClassSuspension, $this>
+     */
+    public function suspensions(): HasMany
+    {
+        return $this->hasMany(CourseClassSuspension::class);
+    }
+
+    /**
+     * 当前开放停课区间（停课中才有，至多一条）。
+     *
+     * @return HasMany<CourseClassSuspension, $this>
+     */
+    public function openSuspension(): HasMany
+    {
+        return $this->suspensions()->open();
+    }
+
+    /**
      * 在读报名数（容量校验用）。
      */
     public function activeEnrollmentCount(): int

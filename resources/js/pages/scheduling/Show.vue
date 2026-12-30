@@ -7,7 +7,10 @@ import {
     CalendarDays,
     Clock,
     DoorOpen,
+    History,
     MapPin,
+    Pause,
+    Play,
     Plus,
     Search,
     UserMinus,
@@ -17,6 +20,7 @@ import {
 import { computed, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import AlertError from '@/components/AlertError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -89,13 +93,26 @@ interface TransferTarget {
     courseName: string;
 }
 
+interface SuspensionEntry {
+    id: number;
+    startedOn: string;
+    endedOn: string | null;
+    reason: string | null;
+    suspendedByName: string | null;
+    resumedByName: string | null;
+}
+
 const props = defineProps<{
     courseClass: ClassDetail;
     roster: RosterEntry[];
     transferTargets: TransferTarget[];
+    suspensions: SuspensionEntry[];
 }>();
 
 const page = usePage();
+const pageErrors = computed(() =>
+    Object.values((page.props.errors ?? {}) as Record<string, string>),
+);
 const canManageOperations = computed(() => {
     const role = (page.props.auth.user as { role?: string } | undefined)?.role;
     return role === 'admin' || role === 'staff';
@@ -284,12 +301,60 @@ const submitTransfer = () => {
         },
     );
 };
+
+// ---- 停课 / 复课 ----
+const showSuspendDialog = ref(false);
+const suspendReason = ref('');
+const suspendStartedOn = ref('');
+const resuming = ref(false);
+
+const openSuspend = () => {
+    suspendReason.value = '';
+    suspendStartedOn.value = new Date().toISOString().slice(0, 10);
+    showSuspendDialog.value = true;
+};
+
+const submitSuspend = () => {
+    router.post(
+        `/admin/classes/${props.courseClass.id}/suspend`,
+        {
+            reason: suspendReason.value || null,
+            started_on: suspendStartedOn.value || null,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                showSuspendDialog.value = false;
+            },
+        },
+    );
+};
+
+const submitResume = () => {
+    router.post(
+        `/admin/classes/${props.courseClass.id}/resume`,
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                resuming.value = false;
+            },
+        },
+    );
+};
 </script>
 
 <template>
     <Head :title="`班级 · ${courseClass.name}`" />
 
     <div class="space-y-6 p-6">
+        <!-- 操作失败提示（停课/复课守卫与冲突阻断信息） -->
+        <AlertError
+            v-if="pageErrors.length > 0"
+            :errors="pageErrors"
+            title="操作失败"
+        />
+
         <!-- 头部：班级信息 -->
         <div class="flex items-center justify-between">
             <Button
@@ -301,16 +366,39 @@ const submitTransfer = () => {
                 <ArrowLeft class="size-4" /> 返回班级列表
             </Button>
             <div v-if="canManageOperations" class="flex gap-2">
-                <Button size="sm" class="gap-1" @click="openEnroll('enroll')">
-                    <UserPlus class="size-4" /> 报名
-                </Button>
+                <template v-if="courseClass.status === 'active'">
+                    <Button
+                        size="sm"
+                        class="gap-1"
+                        @click="openEnroll('enroll')"
+                    >
+                        <UserPlus class="size-4" /> 报名
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        class="gap-1"
+                        @click="openEnroll('trial')"
+                    >
+                        <Search class="size-4" /> 试听登记
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        class="gap-1 text-amber-700 hover:text-amber-800"
+                        @click="openSuspend"
+                    >
+                        <Pause class="size-4" /> 停课
+                    </Button>
+                </template>
                 <Button
-                    variant="outline"
+                    v-else-if="courseClass.status === 'inactive'"
                     size="sm"
                     class="gap-1"
-                    @click="openEnroll('trial')"
+                    :disabled="resuming"
+                    @click="submitResume"
                 >
-                    <Search class="size-4" /> 试听登记
+                    <Play class="size-4" /> 复课
                 </Button>
             </div>
         </div>
@@ -368,6 +456,50 @@ const submitTransfer = () => {
                             {{ capacityLabel }}
                         </span>
                     </p>
+                </div>
+            </CardContent>
+        </Card>
+
+        <!-- 停课历史（事实区间，永久留痕） -->
+        <Card v-if="suspensions.length > 0">
+            <CardContent class="p-6">
+                <div class="mb-3 flex items-center gap-1.5 text-sm font-medium">
+                    <History class="size-4 text-muted-foreground" />
+                    停课记录
+                </div>
+                <div class="space-y-2">
+                    <div
+                        v-for="s in suspensions"
+                        :key="s.id"
+                        class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-sm"
+                        :class="
+                            s.endedOn === null
+                                ? 'border-amber-200 bg-amber-50'
+                                : 'bg-muted/40'
+                        "
+                    >
+                        <span class="font-medium">
+                            {{ s.startedOn }} ~ {{ s.endedOn ?? '至今' }}
+                        </span>
+                        <span
+                            v-if="s.endedOn === null"
+                            class="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-700"
+                        >
+                            停课中
+                        </span>
+                        <span v-if="s.reason" class="text-muted-foreground">
+                            {{ s.reason }}
+                        </span>
+                        <span
+                            v-if="s.suspendedByName"
+                            class="ml-auto text-xs text-muted-foreground"
+                        >
+                            停课：{{ s.suspendedByName }}
+                            <template v-if="s.resumedByName">
+                                · 复课：{{ s.resumedByName }}
+                            </template>
+                        </span>
+                    </div>
                 </div>
             </CardContent>
         </Card>
@@ -687,6 +819,48 @@ const submitTransfer = () => {
                     @click="submitTransfer"
                 >
                     <ArrowRightLeft class="size-4" /> 确认转班
+                </Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+
+    <!-- 停课对话框 -->
+    <Dialog :open="showSuspendDialog" @update:open="showSuspendDialog = $event">
+        <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>停课 · {{ courseClass.name }}</DialogTitle>
+            </DialogHeader>
+            <div class="space-y-4">
+                <div class="grid gap-2">
+                    <Label for="suspend-started-on">停课开始日期</Label>
+                    <Input
+                        id="suspend-started-on"
+                        v-model="suspendStartedOn"
+                        type="date"
+                    />
+                </div>
+                <div class="grid gap-2">
+                    <Label for="suspend-reason">停课原因（留痕）</Label>
+                    <Input
+                        id="suspend-reason"
+                        v-model="suspendReason"
+                        placeholder="如：教师外出培训 / 场地维修"
+                    />
+                </div>
+                <p class="text-xs text-muted-foreground">
+                    停课期间时段视为释放，可被其他班级占用；复课时将重新校验教师/教室冲突。
+                </p>
+            </div>
+            <DialogFooter>
+                <Button variant="outline" @click="showSuspendDialog = false">
+                    取消
+                </Button>
+                <Button
+                    variant="destructive"
+                    class="gap-1"
+                    @click="submitSuspend"
+                >
+                    <Pause class="size-4" /> 确认停课
                 </Button>
             </DialogFooter>
         </DialogContent>

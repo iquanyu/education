@@ -4,6 +4,7 @@ namespace App\Domain\Scheduling\Query;
 
 use App\Domain\Scheduling\Data\ClassStatus;
 use App\Domain\Scheduling\Models\CourseClass;
+use App\Domain\Scheduling\Models\CourseClassSuspension;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 
@@ -73,6 +74,31 @@ class ClassQuery
             ->all();
 
         return array_values($targets);
+    }
+
+    /**
+     * 停课历史（倒序，含进行中的开放区间）。
+     *
+     * @return list<array{id: int, startedOn: string, endedOn: string|null, reason: string|null, suspendedByName: string|null, resumedByName: string|null}>
+     */
+    public function suspensions(CourseClass $class): array
+    {
+        $rows = $class->suspensions()
+            ->with(['suspender:id,name', 'resumer:id,name'])
+            ->orderByDesc('started_on')
+            ->orderByDesc('id')
+            ->get();
+
+        $items = $rows->map(fn (CourseClassSuspension $s) => [
+            'id' => $s->id,
+            'startedOn' => $s->started_on->toDateString(),
+            'endedOn' => $s->ended_on?->toDateString(),
+            'reason' => $s->reason,
+            'suspendedByName' => $s->suspender?->name,
+            'resumedByName' => $s->resumer?->name,
+        ])->all();
+
+        return array_values($items);
     }
 }
 

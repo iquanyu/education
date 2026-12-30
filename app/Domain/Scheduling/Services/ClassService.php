@@ -61,6 +61,20 @@ class ClassService
     public function update(CourseClass $class, array $data): CourseClass
     {
         DB::transaction(function () use ($class, $data): void {
+            // 排课写入守卫（矩阵清单 #2/§2 行 61）：停课/结课班级排课只读——
+            // 停课班需先复课（复课动作会重检冲突），结课班是历史档案
+            if ($class->status === ClassStatus::Inactive) {
+                throw ValidationException::withMessages([
+                    'class' => '班级停课中，排课信息只读；请先复课再编辑',
+                ]);
+            }
+
+            if ($class->status === ClassStatus::Finished) {
+                throw ValidationException::withMessages([
+                    'class' => '班级已结课，只能查看历史，不能编辑',
+                ]);
+            }
+
             // 课程不可换（班级归属是历史事实；换课程走转班/结课流程）
             $data['course_id'] = $class->course_id;
 

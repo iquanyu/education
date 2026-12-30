@@ -7,6 +7,8 @@ use App\Domain\Catalog\Query\CourseQuery;
 use App\Domain\Directory\Models\Classroom;
 use App\Domain\Enrollment\Query\RosterQuery;
 use App\Domain\Faculty\Models\Teacher;
+use App\Domain\Scheduling\Actions\ResumeClass;
+use App\Domain\Scheduling\Actions\SuspendClass;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Scheduling\Query\ClassQuery;
 use App\Domain\Scheduling\Services\ClassService;
@@ -24,6 +26,8 @@ class CourseClassController extends Controller
         protected CourseQuery $courseQuery,
         protected RosterQuery $rosterQuery,
         protected DtoRedactor $redactor,
+        protected SuspendClass $suspendClass,
+        protected ResumeClass $resumeClass,
     ) {}
 
     public function index(Request $request): Response
@@ -57,7 +61,41 @@ class CourseClassController extends Controller
             'courseClass' => $this->query->detail($class),
             'roster' => $roster->values()->all(),
             'transferTargets' => $this->query->transferTargets($class->id),
+            'suspensions' => $this->query->suspensions($class),
         ]);
+    }
+
+    /**
+     * 停课动作（矩阵 §6-F：status=inactive 唯一写入口）。
+     */
+    public function suspend(Request $request, CourseClass $class): RedirectResponse
+    {
+        $this->authorize('update', $class);
+
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:200'],
+            'started_on' => ['nullable', 'date'],
+        ]);
+
+        $this->suspendClass->execute($class, $request->user(), $validated);
+
+        return back()->with('toast', ['type' => 'success', 'message' => '班级已停课']);
+    }
+
+    /**
+     * 复课动作（剩余课表重检教师/教室冲突，冲突硬阻断）。
+     */
+    public function resume(Request $request, CourseClass $class): RedirectResponse
+    {
+        $this->authorize('update', $class);
+
+        $validated = $request->validate([
+            'resumed_on' => ['nullable', 'date'],
+        ]);
+
+        $this->resumeClass->execute($class, $request->user(), $validated);
+
+        return back()->with('toast', ['type' => 'success', 'message' => '班级已复课']);
     }
 
     public function store(Request $request): RedirectResponse
