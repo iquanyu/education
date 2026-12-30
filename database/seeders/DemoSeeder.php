@@ -22,5 +22,7 @@ class DemoSeeder extends Seeder
         $this->call(DirectoryDemoSeeder::class);
         $this->call(FacultyDemoSeeder::class);
         $this->call(StudentDemoSeeder::class);
+        $this->call(CatalogDemoSeeder::class);
+        $this->call(SchedulingDemoSeeder::class);
     }
 }
