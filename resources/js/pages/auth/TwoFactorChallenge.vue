@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
+import { Form, Head, setLayoutProps } from '@inertiajs/vue3';
 import { computed, ref, watchEffect } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -34,8 +34,10 @@ const authConfigContent = computed<TwoFactorConfigContent>(() => {
 });
 
 watchEffect(() => {
-    // 布局属性随认证模式切换：title/description 由 AuthLayout 从页面 props 读取
-    // （Inertia v3 移除 setLayoutProps API，改由布局侧 useAttrs 消费）
+    setLayoutProps({
+        title: authConfigContent.value.title,
+        description: authConfigContent.value.description,
+    });
 });
 
 const toggleRecoveryMode = (clearErrors: () => void): void => {
@@ -81,10 +83,10 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                     <InputError :message="errors.code" />
                 </div>
                 <Button type="submit" class="w-full" :disabled="processing"
-                    >Continue</Button
+                    >继续</Button
                 >
                 <div class="text-center text-sm text-muted-foreground">
-                    <span>or you can </span>
+                    <span>或使用 </span>
                     <button
                         type="button"
                         class="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"
@@ -112,11 +114,11 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                 />
                 <InputError :message="errors.recovery_code" />
                 <Button type="submit" class="w-full" :disabled="processing"
-                    >Continue</Button
+                    >继续</Button
                 >
 
                 <div class="text-center text-sm text-muted-foreground">
-                    <span>or you can </span>
+                    <span>或使用 </span>
                     <button
                         type="button"
                         class="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"

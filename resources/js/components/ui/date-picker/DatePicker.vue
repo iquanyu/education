@@ -9,7 +9,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { ChevronLeft, ChevronRight, CalendarDays } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, CalendarDays } from "@lucide/vue";
 import {
     CalendarDate,
     getLocalTimeZone,

@@ -19,7 +19,7 @@ import type { NavItem } from '@/types';
 
 const mainNavItems: NavItem[] = [
     {
-        title: 'Dashboard',
+        title: '仪表盘',
         href: dashboard(),
         icon: LayoutGrid,
     },

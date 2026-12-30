@@ -74,7 +74,7 @@ const handleCancel = () => {
         class="space-y-4 rounded-lg border border-border bg-muted/50 p-4"
     >
         <div class="grid gap-2">
-            <Label for="passkey-name">Passkey name</Label>
+            <Label for="passkey-name">通行密钥名称</Label>
             <Input
                 id="passkey-name"
                 type="text"
@@ -95,7 +95,7 @@ const handleCancel = () => {
                 {{ isLoading ? 'Registering...' : 'Register passkey' }}
             </Button>
             <Button type="button" variant="ghost" @click="handleCancel">
-                Cancel
+                取消
             </Button>
         </div>
     </form>

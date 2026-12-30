@@ -18,8 +18,14 @@ test.describe('认证测试', () => {
 
     test('密码错误时应该停留在登录页', async ({ page }) => {
         await page.goto('/login');
-        await page.locator('input[name="email"]').first().fill('test@example.com');
-        await page.locator('input[name="password"]').first().fill('wrong-password');
+        await page
+            .locator('input[name="email"]')
+            .first()
+            .fill('test@example.com');
+        await page
+            .locator('input[name="password"]')
+            .first()
+            .fill('wrong-password');
         await page.locator('button[type="submit"]').first().click();
 
         await page.waitForURL((url) => url.pathname.startsWith('/login'), {

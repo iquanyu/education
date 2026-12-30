@@ -9,7 +9,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { Clock } from "lucide-vue-next";
+import { Clock } from "@lucide/vue";
 import type { AcceptableValue } from "reka-ui";
 
 interface Props {

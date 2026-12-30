@@ -18,10 +18,9 @@ export async function login(page: Page): Promise<void> {
     await page.locator('input[name="password"]').first().fill(ADMIN_PASSWORD);
     await page.locator('button[type="submit"]').first().click();
 
-    await page.waitForURL(
-        (url) => !url.pathname.startsWith('/login'),
-        { timeout: 15000 },
-    );
+    await page.waitForURL((url) => !url.pathname.startsWith('/login'), {
+        timeout: 15000,
+    });
 }
 
 /** 未登录的干净上下文，用于登录页相关用例。 */

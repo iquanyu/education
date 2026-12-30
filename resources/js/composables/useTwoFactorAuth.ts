@@ -1,3 +1,4 @@
+import { useHttp } from '@inertiajs/vue3';
 import type { ComputedRef, Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { qrCode, recoveryCodes, secretKey } from '@/routes/two-factor';
@@ -27,27 +28,14 @@ const hasSetupData = computed<boolean>(
 );
 
 export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
-    const submit = async <T>(route: {
-        method: string;
-        url: string;
-    }): Promise<T> => {
-        const { router } = await import('@inertiajs/vue3');
-        const verb = route.method.toLowerCase();
-        const fn = (
-            router as unknown as Record<
-                string,
-                (url: string, o?: object) => Promise<unknown>
-            >
-        )[verb];
-
-        return (await fn(route.url)) as T;
-    };
+    const http = useHttp();
 
     const fetchQrCode = async (): Promise<void> => {
         try {
-            const { svg } = await submit<{ svg: string; url: string }>(
-                qrCode(),
-            );
+            const { svg } = (await http.submit(qrCode())) as {
+                svg: string;
+                url: string;
+            };
 
             qrCodeSvg.value = svg;
         } catch {
@@ -58,9 +46,9 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
 
     const fetchSetupKey = async (): Promise<void> => {
         try {
-            const { secretKey: key } = await submit<{ secretKey: string }>(
-                secretKey(),
-            );
+            const { secretKey: key } = (await http.submit(secretKey())) as {
+                secretKey: string;
+            };
 
             manualSetupKey.value = key;
         } catch {
@@ -88,7 +76,9 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
     const fetchRecoveryCodes = async (): Promise<void> => {
         try {
             clearErrors();
-            recoveryCodesList.value = await submit<string[]>(recoveryCodes());
+            recoveryCodesList.value = (await http.submit(
+                recoveryCodes(),
+            )) as string[];
         } catch {
             errors.value.push('Failed to fetch recovery codes');
             recoveryCodesList.value = [];

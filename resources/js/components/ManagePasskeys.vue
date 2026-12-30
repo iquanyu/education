@@ -53,7 +53,7 @@ const handleRegisterSuccess = () => {
                 >
                     <KeyRound class="h-7 w-7 text-muted-foreground" />
                 </div>
-                <p class="font-medium">No passkeys yet</p>
+                <p class="font-medium">暂无通行密钥</p>
                 <p class="mt-1 text-sm text-muted-foreground">
                     Add a passkey to sign in without a password
                 </p>

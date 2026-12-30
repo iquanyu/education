@@ -17,7 +17,7 @@ import {
     RangeCalendarRoot,
     useForwardPropsEmits,
 } from "reka-ui";
-import { ChevronLeft, ChevronRight } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight } from "@lucide/vue";
 import { cn } from "@/lib/utils";
 
 const props = defineProps<
