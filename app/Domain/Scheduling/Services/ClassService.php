@@ -1,0 +1,164 @@
+<?php
+
+namespace App\Domain\Scheduling\Services;
+
+use App\Domain\Catalog\Data\CourseStatus;
+use App\Domain\Catalog\Models\Course;
+use App\Domain\Scheduling\Data\ClassStatus;
+use App\Domain\Scheduling\Models\CourseClass;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * 班级写侧（老仓 ClassPersistenceService + CourseWriteGuard 合并）。
+ *
+ * 守卫：
+ * - 只有目录可见课程才能建班（矩阵 #16：is_enrollable=false 不建新班，finished 拒绝）；
+ * - 编辑已有班级不受课程目录开关影响（停止招生的课照常交付，§6-J 显式契约）；
+ * - 排课日期统一 class_dates json 落库，保存前跑教师/教室冲突校验。
+ */
+class ClassService
+{
+    public function __construct(
+        protected ScheduleService $schedule,
+        protected ScheduleConflictService $conflicts,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function create(array $data): CourseClass
+    {
+        return DB::transaction(function () use ($data): CourseClass {
+            $course = Course::query()->findOrFail((int) $data['course_id']);
+
+            if ($course->status === CourseStatus::Finished) {
+                throw ValidationException::withMessages([
+                    'course_id' => '课程已结课，不能再创建班级',
+                ]);
+            }
+
+            if (! $course->is_enrollable) {
+                throw ValidationException::withMessages([
+                    'course_id' => '课程已停止招生，不能再创建班级',
+                ]);
+            }
+
+            $dates = $this->resolveDates($data);
+            $this->conflicts->assertNoConflicts($data, $dates);
+
+            return CourseClass::create([
+                ...$this->classAttributes($data, $dates),
+                'status' => ClassStatus::Active,
+            ]);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function update(CourseClass $class, array $data): CourseClass
+    {
+        DB::transaction(function () use ($class, $data): void {
+            // 课程不可换（班级归属是历史事实；换课程走转班/结课流程）
+            $data['course_id'] = $class->course_id;
+
+            $dates = $this->resolveDates($data);
+            $this->conflicts->assertNoConflicts($data, $dates, $class->id);
+
+            $class->update($this->classAttributes($data, $dates));
+        });
+
+        return $class;
+    }
+
+    /**
+     * 删除保护：有报名的班级拒删（enrollments Phase 2 后接线）。
+     */
+    public function delete(CourseClass $class): void
+    {
+        DB::transaction(function () use ($class): void {
+            if ($class->status === ClassStatus::Finished) {
+                throw ValidationException::withMessages([
+                    'class' => '班级已结课，只能查看历史，不能删除',
+                ]);
+            }
+
+            $class->delete();
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<string>  $dates
+     * @return array<string, mixed>
+     */
+    private function classAttributes(array $data, array $dates): array
+    {
+        return [
+            'course_id' => (int) $data['course_id'],
+            'teacher_id' => $data['teacher_id'] ?? null,
+            'name' => $data['name'],
+            'classroom_id' => $data['classroom_id'] ?? null,
+            'start_time' => $data['start_time'],
+            'end_time' => $data['end_time'],
+            'max_students' => (int) ($data['max_students'] ?? 0),
+            'class_dates' => $dates,
+            'excluded_dates' => $this->schedule->normalizeDates($data['excluded_dates'] ?? []),
+            'remark' => $data['remark'] ?? null,
+        ];
+    }
+
+    /**
+     * 解析上课日期：周几生成 + 手选加 date + 排除日。
+     *
+     * @param  array<string, mixed>  $data
+     * @return list<string>
+     */
+    private function resolveDates(array $data): array
+    {
+        $extra = $this->schedule->normalizeDates($data['extra_dates'] ?? []);
+        $excluded = $this->schedule->normalizeDates($data['excluded_dates'] ?? []);
+
+        if (! empty($data['weekdays'])) {
+            return $this->schedule->generateByWeekdays(
+                $data['start_from'],
+                array_values(array_map('intval', $data['weekdays'])),
+                weeks: isset($data['weeks']) ? (int) $data['weeks'] : null,
+                targetLessons: isset($data['target_lessons']) ? (int) $data['target_lessons'] : null,
+                extraDates: $extra,
+                cancelDates: $excluded,
+            );
+        }
+
+        // 纯手选日期
+        return $this->schedule->normalizeDates($extra, $excluded);
+    }
+
+    /**
+     * @return array<string, array<int, string|Rule>>
+     */
+    public static function rules(?int $ignoreId = null): array
+    {
+        return [
+            'course_id' => ['required', 'integer', 'exists:courses,id'],
+            'teacher_id' => ['nullable', 'integer', 'exists:teachers,id'],
+            'name' => ['required', 'string', 'max:100'],
+            'classroom_id' => ['nullable', 'integer', 'exists:classrooms,id'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
+            'max_students' => ['required', 'integer', 'min:0', 'max:200'],
+            'weekdays' => ['nullable', 'array'],
+            'weekdays.*' => ['integer', 'between:0,6'],
+            'start_from' => ['required_with:weekdays', 'nullable', 'date'],
+            'weeks' => ['nullable', 'integer', 'min:1', 'max:52'],
+            'target_lessons' => ['nullable', 'integer', 'min:1', 'max:500'],
+            'extra_dates' => ['nullable', 'array'],
+            'extra_dates.*' => ['date'],
+            'excluded_dates' => ['nullable', 'array'],
+            'excluded_dates.*' => ['date'],
+            'remark' => ['nullable', 'string', 'max:2000'],
+        ];
+    }
+}

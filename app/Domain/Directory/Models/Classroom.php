@@ -3,7 +3,9 @@
 namespace App\Domain\Directory\Models;
 
 use App\Domain\Directory\Data\ClassroomStatus;
+use App\Domain\Scheduling\Models\CourseClass;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -42,5 +44,15 @@ class Classroom extends Model
     public function getStatusLabelAttribute(): string
     {
         return $this->status->label();
+    }
+
+    /**
+     * 排课班级（Scheduling 域落库时接线；域间禁直连，此关系仅供本域删除保护使用）。
+     *
+     * @return HasMany<CourseClass, $this>
+     */
+    public function classes(): HasMany
+    {
+        return $this->hasMany(CourseClass::class);
     }
 }

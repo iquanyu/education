@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Domain\Scheduling\Query;
+
+use App\Domain\Scheduling\Models\CourseClass;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Http\Request;
+
+/**
+ * 班级列表读侧（DTO 投影）。
+ */
+class ClassQuery
+{
+    /**
+     * @return LengthAwarePaginator<int, ClassListDto>
+     */
+    public function paginate(Request $request): LengthAwarePaginator
+    {
+        $query = CourseClass::query()
+            ->with(['course:id,name', 'teacher:id,name', 'classroom:id,name']);
+
+        if ($search = trim((string) $request->input('search'))) {
+            $query->where(fn ($q) => $q
+                ->where('name', 'like', "%{$search}%")
+                ->orWhereHas('course', fn ($c) => $c->where('name', 'like', "%{$search}%")));
+        }
+
+        if ($status = $request->input('status')) {
+            $query->where('status', $status);
+        }
+
+        if ($courseId = $request->input('course_id')) {
+            $query->where('course_id', $courseId);
+        }
+
+        return $query
+            ->orderByDesc('id')
+            ->paginate((int) $request->input('per_page', 15))
+            ->through(fn (CourseClass $class) => ClassListDto::from($class));
+    }
+}
+
+/**
+ * 班级列表行 DTO。
+ */
+class ClassListDto
+{
+    public function __construct(
+        public int $id,
+        public int $courseId,
+        public string $courseName,
+        public string $name,
+        public ?int $teacherId,
+        public ?string $teacherName,
+        public ?int $classroomId,
+        public ?string $classroomName,
+        public string $startTime,
+        public string $endTime,
+        public int $maxStudents,
+        public int $lessonsCount,
+        public ?string $firstDate,
+        public ?string $lastDate,
+        public string $status,
+    ) {}
+
+    public static function from(CourseClass $class): self
+    {
+        $dates = $class->class_dates ?? [];
+
+        return new self(
+            id: $class->id,
+            courseId: $class->course_id,
+            courseName: $class->course->name ?? '-',
+            name: $class->name,
+            teacherId: $class->teacher_id,
+            teacherName: $class->teacher?->name,
+            classroomId: $class->classroom_id,
+            classroomName: $class->classroom?->name,
+            startTime: substr($class->start_time, 0, 5),
+            endTime: substr($class->end_time, 0, 5),
+            maxStudents: (int) $class->max_students,
+            lessonsCount: count($dates),
+            firstDate: $dates[0] ?? null,
+            lastDate: $dates !== [] ? $dates[array_key_last($dates)] : null,
+            status: $class->status->value,
+        );
+    }
+}

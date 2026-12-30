@@ -4,9 +4,10 @@ namespace App\Domain\Directory\Services;
 
 use App\Domain\Directory\Models\Classroom;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
- * 教室档案写侧（班级占用保护 Phase 2 接线：course_classes.classroom_id）。
+ * 教室档案写侧（班级占用保护：course_classes.classroom_id）。
  */
 class ClassroomService
 {
@@ -33,7 +34,13 @@ class ClassroomService
      */
     public function delete(Classroom $classroom): void
     {
-        // Phase 2 班级落地后补：$classroom->classes()->withTrashed()->exists()
+        // 有排课历史的教室拒删（含软删班级——排课历史载体）
+        if ($classroom->classes()->withTrashed()->exists()) {
+            throw ValidationException::withMessages([
+                'classroom' => '该教室已有班级排课记录，无法删除；可改为置为维修状态',
+            ]);
+        }
+
         DB::transaction(fn () => $classroom->delete());
     }
 

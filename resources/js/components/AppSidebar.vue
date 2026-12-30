@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import {
     BookOpen,
     Building2,
+    CalendarDays,
     DoorOpen,
     LayoutGrid,
     MapPin,
@@ -75,6 +76,11 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: '课程管理',
         href: '/admin/courses',
         icon: BookOpen,
+    },
+    {
+        title: '班级管理',
+        href: '/admin/classes',
+        icon: CalendarDays,
     },
     ...(canManageOperations.value
         ? [
