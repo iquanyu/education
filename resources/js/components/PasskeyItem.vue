@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { KeyRound, Trash2 } from '@lucide/vue';
-import { ref } from 'vue';
-import { Button } from '@/components/ui/button';
+import { KeyRound, Trash2 } from "@lucide/vue";
+import { ref } from "vue";
+import { Button } from "@/components/ui/button";
 import {
     Dialog,
     DialogClose,
@@ -10,8 +10,8 @@ import {
     DialogFooter,
     DialogTitle,
     DialogTrigger,
-} from '@/components/ui/dialog';
-import type { Passkey } from '@/types/auth';
+} from "@/components/ui/dialog";
+import type { Passkey } from "@/types/auth";
 
 const props = defineProps<{
     passkey: Passkey;
@@ -25,7 +25,7 @@ const isDeleting = ref(false);
 
 const handleDelete = () => {
     isDeleting.value = true;
-    emit('remove', props.passkey.id, () => {
+    emit("remove", props.passkey.id, () => {
         isDeleting.value = false;
     });
 };
@@ -86,7 +86,7 @@ const handleDelete = () => {
                         :disabled="isDeleting"
                         @click="handleDelete"
                     >
-                        {{ isDeleting ? 'Removing...' : 'Remove passkey' }}
+                        {{ isDeleting ? "Removing..." : "Remove passkey" }}
                     </Button>
                 </DialogFooter>
             </DialogContent>

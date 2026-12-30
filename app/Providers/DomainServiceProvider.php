@@ -1,0 +1,20 @@
+<?php
+
+namespace App\Providers;
+
+use App\Domain\Access\AccessServiceProvider;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * 域注册中心（重构方案 §2.1：每域一个 ServiceProvider，在此统一挂载）。
+ *
+ * 各域 ServiceProvider 随 Phase 落地逐个加入 $this->app->register()；
+ * Phase 0 仅注册示范域 Access。
+ */
+class DomainServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->register(AccessServiceProvider::class);
+    }
+}
