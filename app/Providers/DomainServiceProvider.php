@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Domain\Access\AccessServiceProvider;
+use App\Domain\Attendance\AttendanceServiceProvider;
 use App\Domain\Catalog\CatalogServiceProvider;
 use App\Domain\Directory\DirectoryServiceProvider;
 use App\Domain\Enrollment\EnrollmentServiceProvider;
@@ -21,6 +22,7 @@ class DomainServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->register(AccessServiceProvider::class);
+        $this->app->register(AttendanceServiceProvider::class);
         $this->app->register(CatalogServiceProvider::class);
         $this->app->register(DirectoryServiceProvider::class);
         $this->app->register(EnrollmentServiceProvider::class);

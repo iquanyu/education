@@ -5,6 +5,7 @@ import {
     ArrowRightLeft,
     BadgeCheck,
     CalendarDays,
+    ClipboardCheck,
     Clock,
     DoorOpen,
     History,
@@ -365,41 +366,56 @@ const submitResume = () => {
             >
                 <ArrowLeft class="size-4" /> 返回班级列表
             </Button>
-            <div v-if="canManageOperations" class="flex gap-2">
-                <template v-if="courseClass.status === 'active'">
-                    <Button
-                        size="sm"
-                        class="gap-1"
-                        @click="openEnroll('enroll')"
-                    >
-                        <UserPlus class="size-4" /> 报名
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        class="gap-1"
-                        @click="openEnroll('trial')"
-                    >
-                        <Search class="size-4" /> 试听登记
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        class="gap-1 text-amber-700 hover:text-amber-800"
-                        @click="openSuspend"
-                    >
-                        <Pause class="size-4" /> 停课
-                    </Button>
-                </template>
+            <div class="flex gap-2">
                 <Button
-                    v-else-if="courseClass.status === 'inactive'"
+                    v-if="courseClass.status === 'active'"
+                    variant="outline"
                     size="sm"
                     class="gap-1"
-                    :disabled="resuming"
-                    @click="submitResume"
+                    @click="
+                        router.get(
+                            `/admin/attendance/roll-call?class_id=${courseClass.id}`,
+                        )
+                    "
                 >
-                    <Play class="size-4" /> 复课
+                    <ClipboardCheck class="size-4" /> 去点名
                 </Button>
+                <template v-if="canManageOperations">
+                    <template v-if="courseClass.status === 'active'">
+                        <Button
+                            size="sm"
+                            class="gap-1"
+                            @click="openEnroll('enroll')"
+                        >
+                            <UserPlus class="size-4" /> 报名
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            class="gap-1"
+                            @click="openEnroll('trial')"
+                        >
+                            <Search class="size-4" /> 试听登记
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            class="gap-1 text-amber-700 hover:text-amber-800"
+                            @click="openSuspend"
+                        >
+                            <Pause class="size-4" /> 停课
+                        </Button>
+                    </template>
+                    <Button
+                        v-else-if="courseClass.status === 'inactive'"
+                        size="sm"
+                        class="gap-1"
+                        :disabled="resuming"
+                        @click="submitResume"
+                    >
+                        <Play class="size-4" /> 复课
+                    </Button>
+                </template>
             </div>
         </div>
 
