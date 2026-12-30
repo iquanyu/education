@@ -74,6 +74,9 @@ class StudentDemoSeeder extends Seeder
             $nameToId[$name] = $s->id;
         }
 
+        /** @var array<string, int> $nameToId */
+        $nameToId = $nameToId;
+
         // 回填转介绍人
         foreach ($students as [$name, , , , , , , , , $source, $referredBy]) {
             if ($source === 'referral' && $referredBy !== null && isset($nameToId[$referredBy])) {

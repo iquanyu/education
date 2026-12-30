@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import {
+    BookOpen,
     Building2,
     DoorOpen,
     LayoutGrid,
@@ -69,6 +70,11 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: '学员管理',
         href: '/admin/students',
         icon: Users,
+    },
+    {
+        title: '课程管理',
+        href: '/admin/courses',
+        icon: BookOpen,
     },
     ...(canManageOperations.value
         ? [
