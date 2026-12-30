@@ -1,0 +1,24 @@
+<?php
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | 机构业务参数（计费口径，真相源 = docs/计费口径.md）
+    |--------------------------------------------------------------------------
+    */
+
+    // 购买/补录课次有效期（月）；0 = 永不过期
+    'credit_validity_months' => env('EDU_CREDIT_VALIDITY_MONTHS', 12),
+
+    // 月缴计费宽限天数：月末结算时考勤取数窗口延到月末 + N 天
+    // （等月末考勤补齐后再月结）
+    'installment_month_end_grace_days' => env('EDU_INSTALLMENT_MONTH_END_GRACE_DAYS', 2),
+
+    // 学员健康度：低课时余额阈值
+    'health_low_credit' => 3,
+
+    // 健康度考勤回看天数
+    'health_attendance_days' => 30,
+
+];
