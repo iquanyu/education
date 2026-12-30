@@ -297,6 +297,120 @@ class CreditLedgerService
     }
 
     /**
+     * 跨课程转班：将源课程余额整体结转到目标课程（可为负，老仓 §同口径移植）。
+     *
+     * 正余额按来源 lot 逐笔结转，保留原缴费单与现金口径，
+     * 使目标课程再次结课时仍能按现金来源退费；
+     * 负余额（欠课）无现金来源，按整体结转；
+     * 无流水来源的余额（历史数据）按非现金整体结转，不凭空产生现金口径。
+     *
+     * @return int 实际结转课次（负余额时为负数）
+     */
+    public function transferCourseBalance(
+        Student $student,
+        int $fromCourseId,
+        int $toCourseId,
+        ?int $fromClassId = null,
+        ?int $toClassId = null,
+        ?int $createdBy = null,
+        ?string $remark = null,
+    ): int {
+        if ($fromCourseId === $toCourseId) {
+            throw new \InvalidArgumentException('转出课程与转入课程相同，无需结转课次余额');
+        }
+
+        $label = $remark ?: '转班结转';
+
+        $balance = $this->balanceFor($student->id, $fromCourseId);
+
+        if ($balance === 0) {
+            return 0;
+        }
+
+        if ($balance < 0) {
+            $this->applyDelta($student, LedgerType::Adjust, -$balance, $fromCourseId, [
+                'courseClassId' => $fromClassId,
+                'remark' => "{$label}（转出）",
+                'createdBy' => $createdBy,
+                'allowNegative' => true,
+            ]);
+
+            $this->applyDelta($student, LedgerType::Adjust, $balance, $toCourseId, [
+                'courseClassId' => $toClassId,
+                'remark' => "{$label}（转入）",
+                'createdBy' => $createdBy,
+                'allowNegative' => true,
+            ]);
+
+            return $balance;
+        }
+
+        $lots = $this->remainingCreditLots($student, $fromCourseId, true);
+        $lotTotal = array_sum(array_map(fn (array $lot): int => (int) $lot['remaining'], $lots));
+
+        if ($lotTotal > $balance) {
+            throw new \InvalidArgumentException("课次明细（{$lotTotal} 节）多于课程余额（{$balance} 节），本次结转已取消");
+        }
+
+        $moved = 0;
+
+        foreach ($lots as $lot) {
+            $remaining = (int) $lot['remaining'];
+
+            if ($remaining <= 0) {
+                continue;
+            }
+
+            $isCash = $lot['source_kind'] === 'cash' && (float) $lot['cash_amount'] > 0;
+            $paymentId = $isCash ? ($lot['payment_id'] ?? null) : null;
+
+            // 转出流水不写 source_ledger_id：adjust + 负向 + source_ledger_id 会被识别为「补录冲正」
+            $out = $this->applyDelta($student, LedgerType::Adjust, -$remaining, $fromCourseId, [
+                'courseClassId' => $fromClassId,
+                'paymentId' => $paymentId,
+                'remark' => "{$label}（转出，来源流水 #{$lot['ledger_id']}）",
+                'createdBy' => $createdBy,
+                'allowNegative' => true,
+            ]);
+
+            $this->applyDelta($student, $isCash ? LedgerType::Carry : LedgerType::Adjust, $remaining, $toCourseId, [
+                'courseClassId' => $toClassId,
+                'paymentId' => $paymentId,
+                'remark' => "{$label}（转入，来源流水 #{$lot['ledger_id']}）",
+                'createdBy' => $createdBy,
+                'allowNegative' => true,
+                'expiresAt' => $lot['expires_at'] ?? null,
+                'sourceLedgerId' => (int) $out->id,
+            ]);
+
+            $moved += $remaining;
+        }
+
+        // 无流水来源的余额（历史数据或直接写入余额）：按非现金整体结转，不凭空产生现金口径
+        $remainder = $balance - $moved;
+
+        if ($remainder > 0) {
+            $this->applyDelta($student, LedgerType::Adjust, -$remainder, $fromCourseId, [
+                'courseClassId' => $fromClassId,
+                'remark' => "{$label}（转出）",
+                'createdBy' => $createdBy,
+                'allowNegative' => true,
+            ]);
+
+            $this->applyDelta($student, LedgerType::Adjust, $remainder, $toCourseId, [
+                'courseClassId' => $toClassId,
+                'remark' => "{$label}（转入）",
+                'createdBy' => $createdBy,
+                'allowNegative' => true,
+            ]);
+
+            $moved += $remainder;
+        }
+
+        return $moved;
+    }
+
+    /**
      * 计算本笔缴费的可退课次与金额（三层封顶：lot 剩余 × 实际入账 × 当前正余额）。
      *
      * @param  int|null  $availableBalance  逐笔退费时传入剩余可用余额，避免多笔合计超出余额

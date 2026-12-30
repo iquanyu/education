@@ -299,6 +299,13 @@ const transferring = ref<RosterEntry | null>(null);
 const transferTarget = ref('0');
 const transferEffectiveOn = ref('');
 const transferNote = ref('');
+const transferPreview = ref<{
+    same_course: boolean;
+    lessons_to_move: number;
+    from_class: { name: string; course_name: string };
+    to_class: { name: string; course_name: string };
+} | null>(null);
+const transferPreviewLoading = ref(false);
 
 const openTransfer = (entry: RosterEntry) => {
     transferring.value = entry;
@@ -308,7 +315,39 @@ const openTransfer = (entry: RosterEntry) => {
             : '0';
     transferEffectiveOn.value = new Date().toISOString().slice(0, 10);
     transferNote.value = '';
+    transferPreview.value = null;
+    void fetchTransferPreview();
 };
+
+const fetchTransferPreview = async () => {
+    if (!transferring.value || transferTarget.value === '0') {
+        transferPreview.value = null;
+        return;
+    }
+
+    transferPreviewLoading.value = true;
+
+    try {
+        const res = await fetch(
+            `/admin/enrollments/transfer-preview?student_id=${transferring.value.studentId}&from_class_id=${props.courseClass.id}&to_class_id=${transferTarget.value}`,
+            { headers: { Accept: 'application/json' } },
+        );
+
+        if (res.ok) {
+            transferPreview.value = await res.json();
+        } else {
+            transferPreview.value = null;
+        }
+    } catch {
+        transferPreview.value = null;
+    } finally {
+        transferPreviewLoading.value = false;
+    }
+};
+
+watch(transferTarget, () => {
+    void fetchTransferPreview();
+});
 
 const submitTransfer = () => {
     if (!transferring.value || transferTarget.value === '0') return;
@@ -923,8 +962,38 @@ const submitSubstitution = () => {
                             </SelectItem>
                         </SelectContent>
                     </Select>
-                    <p class="text-xs text-muted-foreground">
-                        跨课程转班当前只挪报名关系；课时余额迁移在计费模块上线后支持。
+                    <div
+                        v-if="transferPreviewLoading"
+                        class="text-xs text-muted-foreground"
+                    >
+                        正在核对课时余额…
+                    </div>
+                    <div
+                        v-else-if="transferPreview"
+                        class="rounded-md border bg-muted/40 p-2 text-xs"
+                    >
+                        <template v-if="transferPreview.same_course">
+                            同课程转班，课时余额归属不变。
+                        </template>
+                        <template v-else>
+                            跨课程转班：将结转
+                            <span
+                                class="font-medium tabular-nums"
+                                :class="
+                                    transferPreview.lessons_to_move < 0
+                                        ? 'text-destructive'
+                                        : ''
+                                "
+                            >
+                                {{ transferPreview.lessons_to_move }}
+                            </span>
+                            节课次到「{{
+                                transferPreview.to_class.course_name
+                            }}」（现金来源逐笔保留，退费口径不变）。
+                        </template>
+                    </div>
+                    <p v-else class="text-xs text-muted-foreground">
+                        选择目标班级后显示课时余额结转预览。
                     </p>
                 </div>
                 <div class="grid gap-2">

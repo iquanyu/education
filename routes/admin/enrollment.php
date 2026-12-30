@@ -17,6 +17,9 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
     Route::delete('/enrollments/{enrollment}', [EnrollmentController::class, 'destroy'])
         ->name('admin.enrollments.drop');
 
+    Route::get('/enrollments/transfer-preview', [EnrollmentController::class, 'transferPreview'])
+        ->name('admin.enrollments.transfer-preview');
+
     Route::post('/enrollments/transfer', [EnrollmentController::class, 'transfer'])
         ->name('admin.enrollments.transfer');
 });

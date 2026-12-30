@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\Enrollment;
 
+use App\Domain\Billing\Services\CreditLedgerService;
 use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Enrollment\Services\EnrollmentService;
 use App\Domain\Scheduling\Models\CourseClass;
@@ -19,6 +20,7 @@ class EnrollmentController extends Controller
 {
     public function __construct(
         protected EnrollmentService $service,
+        protected CreditLedgerService $credits,
     ) {}
 
     /**
@@ -103,5 +105,44 @@ class EnrollmentController extends Controller
         $this->service->transfer($student, $fromClass, $toClass, Auth::user(), $validated);
 
         return back()->with('toast', ['type' => 'success', 'message' => '转班成功']);
+    }
+
+    /**
+     * 转班预览：跨课程显示将结转的课次余额与源班考勤概况。
+     */
+    public function transferPreview(Request $request): JsonResponse
+    {
+        $this->authorize('transfer', Enrollment::class);
+
+        $validated = $request->validate([
+            'student_id' => ['required', 'integer', 'exists:students,id'],
+            'from_class_id' => ['required', 'integer', 'exists:course_classes,id'],
+            'to_class_id' => ['required', 'integer', 'exists:course_classes,id', 'different:from_class_id'],
+        ]);
+
+        $fromClass = CourseClass::with('course:id,name')
+            ->findOrFail((int) $validated['from_class_id']);
+        $toClass = CourseClass::with('course:id,name')
+            ->findOrFail((int) $validated['to_class_id']);
+        $student = Student::query()->findOrFail((int) $validated['student_id']);
+
+        $sameCourse = (int) $fromClass->course_id === (int) $toClass->course_id;
+
+        return response()->json([
+            'same_course' => $sameCourse,
+            'lessons_to_move' => $sameCourse
+                ? 0
+                : $this->credits->balanceFor((int) $student->id, (int) $fromClass->course_id),
+            'from_class' => [
+                'id' => (int) $fromClass->id,
+                'name' => $fromClass->name,
+                'course_name' => $fromClass->course->name ?? '',
+            ],
+            'to_class' => [
+                'id' => (int) $toClass->id,
+                'name' => $toClass->name,
+                'course_name' => $toClass->course->name ?? '',
+            ],
+        ]);
     }
 }

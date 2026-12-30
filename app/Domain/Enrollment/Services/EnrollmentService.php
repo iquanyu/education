@@ -2,6 +2,7 @@
 
 namespace App\Domain\Enrollment\Services;
 
+use App\Domain\Billing\Services\CreditLedgerService;
 use App\Domain\Enrollment\Data\EnrollmentStatus;
 use App\Domain\Enrollment\Data\PaymentStatus;
 use App\Domain\Enrollment\Models\Enrollment;
@@ -27,6 +28,10 @@ use Illuminate\Validation\ValidationException;
  */
 class EnrollmentService
 {
+    public function __construct(
+        protected CreditLedgerService $credits,
+    ) {}
+
     /**
      * @param  array<string, mixed>  $data
      */
@@ -162,10 +167,9 @@ class EnrollmentService
     /**
      * 转班（老仓模式：from 行 dropped 留痕 + to 行 upsert + 转班记录）。
      *
-     * Phase 2 只挪报名关系；跨课程余额迁移是 Phase 4 接线点
-     * （届时在本方法事务内调用计费域 transferCourseBalance）。
-     */
-    /**
+     * 跨课程时事务内整体结转课次余额（transferCourseBalance：lot 逐笔
+     * 保留现金来源，负余额整体结转）；同课程余额归属不变，lessons_moved=0。
+     *
      * @param  array<string, mixed>  $data
      */
     public function transfer(Student $student, CourseClass $fromClass, CourseClass $toClass, User $actor, array $data): Enrollment
@@ -206,6 +210,18 @@ class EnrollmentService
                 $this->assertNoActiveEnrollmentForCourse($student, $toClass->course_id);
             }
 
+            // 跨课程转班：余额整体结转（Phase 4 切片 8 接线点收口；同课程不迁移）
+            $lessonsMoved = $fromClass->course_id !== $toClass->course_id
+                ? $this->credits->transferCourseBalance(
+                    $student,
+                    (int) $fromClass->course_id,
+                    (int) $toClass->course_id,
+                    (int) $fromClass->id,
+                    (int) $toClass->id,
+                    $actor->id,
+                )
+                : 0;
+
             $enrollment->update([
                 'status' => EnrollmentStatus::Dropped,
                 'dropped_at' => $validated['effective_on'],
@@ -242,6 +258,7 @@ class EnrollmentService
                 'to_class_id' => $toClass->id,
                 'from_course_id' => $fromClass->course_id,
                 'to_course_id' => $toClass->course_id,
+                'lessons_moved' => $lessonsMoved,
                 'actor_id' => $actor->id,
                 'note' => $validated['note'] ?? null,
                 'effective_on' => $validated['effective_on'],
