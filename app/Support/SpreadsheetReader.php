@@ -17,9 +17,52 @@ class SpreadsheetReader
     /**
      * 读取首行表头 + 数据行（二维字符串数组；列值统一转 string）。
      *
+     * 支持 xlsx（银行导出常见）与 csv（模板下载即 csv）；扩展名决定解析方式。
+     *
      * @return list<list<string>>
      */
-    public function readRows(string $path): array
+    public function readRows(string $path, ?string $extension = null): array
+    {
+        $ext = mb_strtolower($extension ?? pathinfo($path, PATHINFO_EXTENSION));
+
+        if ($ext === 'csv' || $ext === 'txt') {
+            return $this->readCsv($path);
+        }
+
+        return $this->readXlsx($path);
+    }
+
+    /**
+     * @return list<list<string>>
+     */
+    protected function readCsv(string $path): array
+    {
+        $rows = [];
+
+        $handle = fopen($path, 'r');
+        if ($handle === false) {
+            return $rows;
+        }
+
+        // 跳过 BOM（UTF-8 导出常见）
+        $bom = fread($handle, 3);
+        if ($bom !== "\xEF\xBB\xBF") {
+            rewind($handle);
+        }
+
+        while (($row = fgetcsv($handle, 0, ',', '"', '\\')) !== false) {
+            $rows[] = array_map(fn ($cell) => (string) $cell, $row);
+        }
+
+        fclose($handle);
+
+        return $rows;
+    }
+
+    /**
+     * @return list<list<string>>
+     */
+    protected function readXlsx(string $path): array
     {
         $rows = [];
 

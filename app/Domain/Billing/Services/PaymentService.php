@@ -222,7 +222,7 @@ class PaymentService
         ];
 
         try {
-            return DB::transaction(function () use ($paymentPayload, $enrollment, $student, $billableLessons, $actor, $courseId) {
+            $payment = DB::transaction(function () use ($paymentPayload, $enrollment, $student, $billableLessons, $actor, $courseId) {
                 // 试听报名：缴费即确认（trial → pending_payment + confirmed_at）
                 if ($enrollment->payment_status === EnrollmentPaymentStatus::Trial) {
                     $enrollment->update([
@@ -260,6 +260,11 @@ class PaymentService
                 'package_lessons' => $e->getMessage(),
             ]);
         }
+
+        // 资金写操作统一升版财务报表缓存
+        FinancialStatsService::forgetReportCache();
+
+        return $payment;
     }
 
     /**
@@ -275,7 +280,7 @@ class PaymentService
         $refundMethod = $validated['refund_method'] ?? null;
         $refundDate = $validated['refund_date'] ?? null;
 
-        return DB::transaction(function () use ($payment, $removeFromClass, $refundRemark, $refundMethod, $refundDate, $actor) {
+        $refunded = DB::transaction(function () use ($payment, $removeFromClass, $refundRemark, $refundMethod, $refundDate, $actor) {
             $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== PaymentStatus::Paid) {
@@ -387,6 +392,10 @@ class PaymentService
 
             return $locked->fresh() ?? $locked;
         });
+
+        FinancialStatsService::forgetReportCache();
+
+        return $refunded;
     }
 
     /**
@@ -402,7 +411,7 @@ class PaymentService
         string $prepaidDisposition = 'carry',
         bool $requireCurrentMonthPaid = false,
     ): ?Payment {
-        return DB::transaction(function () use ($student, $courseClass, $actor, $prepaidDisposition, $requireCurrentMonthPaid) {
+        $settled = DB::transaction(function () use ($student, $courseClass, $actor, $prepaidDisposition, $requireCurrentMonthPaid) {
             $enrollment = Enrollment::query()
                 ->where('student_id', $student->id)
                 ->where('course_class_id', $courseClass->id)
@@ -526,5 +535,9 @@ class PaymentService
 
             return $payment;
         });
+
+        FinancialStatsService::forgetReportCache();
+
+        return $settled;
     }
 }

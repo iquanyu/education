@@ -8,10 +8,13 @@ import {
     CalendarDays,
     CreditCard,
     DoorOpen,
+    Landmark,
     LayoutGrid,
     MapPin,
+    TrendingUp,
     UserCheck,
     Users,
+    Wallet,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
@@ -102,6 +105,28 @@ const mainNavItems = computed<NavItem[]>(() => [
                   href: '/admin/billing/overdue',
                   icon: AlertTriangle,
               },
+              {
+                  title: '财务管理',
+                  href: '#',
+                  icon: Landmark,
+                  children: [
+                      {
+                          title: '财务对账',
+                          href: '/admin/billing/reconciliations',
+                          icon: Landmark,
+                      },
+                      {
+                          title: '收费日报',
+                          href: '/admin/billing/cash-daily',
+                          icon: Wallet,
+                      },
+                      {
+                          title: '财务报表',
+                          href: '/admin/billing/financial-reports',
+                          icon: TrendingUp,
+                      },
+                  ],
+              } satisfies NavItem,
               {
                   title: '教师管理',
                   href: '/admin/teachers',

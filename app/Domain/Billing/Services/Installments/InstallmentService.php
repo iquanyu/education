@@ -14,6 +14,7 @@ use App\Domain\Billing\Data\PaymentStatus;
 use App\Domain\Billing\Models\Payment;
 use App\Domain\Billing\Models\PaymentInstallment;
 use App\Domain\Billing\Services\CreditLedgerService;
+use App\Domain\Billing\Services\FinancialStatsService;
 use App\Domain\Catalog\Data\CourseStatus;
 use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Enrollment\Query\EnrollmentQuery;
@@ -393,7 +394,7 @@ class InstallmentService
             ]);
         }
 
-        return DB::transaction(function () use ($installment, $paymentMeta, $method, $actor, $allowCurrentMonth) {
+        $collected = DB::transaction(function () use ($installment, $paymentMeta, $method, $actor, $allowCurrentMonth) {
             $locked = PaymentInstallment::query()->whereKey($installment->id)->lockForUpdate()->firstOrFail();
             $courseId = (int) CourseClass::query()->whereKey($locked->course_class_id)->value('course_id');
 
@@ -493,6 +494,11 @@ class InstallmentService
 
             return $settled->fresh();
         });
+
+        // 资金写操作统一升版财务报表缓存
+        FinancialStatsService::forgetReportCache();
+
+        return $collected;
     }
 
     /**
