@@ -15,7 +15,7 @@ class AttendanceServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // 课次账同步（Phase 4 重绑真实实现）
+        // 课次账同步（Phase 3 先绑 Null；Billing 域 Provider 加载后重绑真实实现）
         $this->app->bind(SyncsAttendanceConsumption::class, NullAttendanceCreditSync::class);
     }
 

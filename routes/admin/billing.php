@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\Billing\OpeningCreditController;
+use App\Http\Controllers\Admin\Billing\OverdueController;
 use App\Http\Controllers\Admin\Billing\PaymentController;
 use Illuminate\Support\Facades\Route;
 
@@ -29,4 +30,7 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
     Route::post('/billing/students/{student}/opening-credit', [OpeningCreditController::class, 'store'])
         ->middleware('throttle:payments-write')
         ->name('admin.billing.students.store-opening-credit');
+
+    Route::get('/billing/overdue', [OverdueController::class, 'index'])
+        ->name('admin.billing.overdue.index');
 });

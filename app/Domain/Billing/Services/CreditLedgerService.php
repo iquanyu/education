@@ -11,11 +11,13 @@ use App\Domain\Billing\Models\Payment;
 use App\Domain\Billing\Models\StudentCourseCredit;
 use App\Domain\Billing\Models\StudentCreditLedger;
 use App\Domain\Billing\Services\Installments\InstallmentService;
+use App\Domain\Catalog\Models\Course;
 use App\Domain\Enrollment\Data\EnrollmentStatus;
 use App\Domain\Enrollment\Data\PaymentStatus as EnrollmentPaymentStatus;
 use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
+use App\Models\User;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -658,6 +660,204 @@ class CreditLedgerService
                     'due_date' => null,
                 ]);
         }
+    }
+
+    /**
+     * 删除一行流水并同步余额（applyDelta 的逆操作，供「冲正行删除恢复」用）。
+     * 资金红线唯一豁口：老仓 syncAttendanceConsumption 删 adjust 行的同款实现——
+     * 余额与流水同步回退，sum(delta) ≡ balance 不变量保持。
+     */
+    public function removeLedgerWithBalance(Student $student, int $courseId, StudentCreditLedger $ledger): void
+    {
+        DB::transaction(function () use ($student, $courseId, $ledger): void {
+            $locked = StudentCreditLedger::query()->whereKey($ledger->id)->lockForUpdate()->firstOrFail();
+            $lockedCredit = $this->lockCourseCredit($student->id, $courseId);
+
+            $lockedCredit->update([
+                'lesson_credit' => $lockedCredit->lesson_credit - (int) $locked->lessons_delta,
+            ]);
+
+            $locked->delete();
+        });
+    }
+
+    /**
+     * 冲正一笔补录（老仓 reverseOpeningCredit）：写 adjust 负向流水
+     * （source_ledger_id 指向原 opening），并同步本课报名缴费状态。
+     */
+    public function reverseOpening(StudentCreditLedger $opening, ?User $actor = null, ?string $remark = null): StudentCreditLedger
+    {
+        if ($opening->type !== LedgerType::Opening) {
+            throw new \InvalidArgumentException('仅可冲正补录（opening）流水');
+        }
+
+        $lessons = (int) $opening->lessons_delta;
+
+        if ($lessons <= 0) {
+            throw new \InvalidArgumentException("补录流水 #{$opening->id} 节数非正，不可冲正");
+        }
+
+        $courseId = (int) $opening->course_id;
+
+        if ($this->openingHasBeenReversed($opening)) {
+            throw new \InvalidArgumentException("补录流水 #{$opening->id} 已冲正，勿重复操作");
+        }
+
+        $student = Student::query()->findOrFail((int) $opening->student_id);
+
+        return DB::transaction(function () use ($opening, $lessons, $courseId, $student, $actor, $remark): StudentCreditLedger {
+            $this->applyDelta($student, LedgerType::Adjust, -$lessons, $courseId, [
+                'courseClassId' => $opening->course_class_id !== null ? (int) $opening->course_class_id : null,
+                'remark' => $remark ?? "冲正补录 #{$opening->id}（{$lessons} 节）".($opening->remark !== null && $opening->remark !== '' ? "：{$opening->remark}" : ''),
+                'createdBy' => $actor?->id,
+                'sourceLedgerId' => (int) $opening->id,
+                'allowNegative' => true,
+            ]);
+
+            if ($opening->course_class_id !== null) {
+                $this->syncEnrollmentPaymentStatusAfterBalanceChange(
+                    $student,
+                    (int) $opening->course_class_id,
+                    $courseId,
+                );
+            }
+
+            return StudentCreditLedger::query()
+                ->where('source_ledger_id', $opening->id)
+                ->where('lessons_delta', '<', 0)
+                ->latest('id')
+                ->firstOrFail();
+        });
+    }
+
+    /**
+     * 该补录流水是否已被冲正（存在指向它的负向流水）。
+     */
+    public function openingHasBeenReversed(StudentCreditLedger $opening): bool
+    {
+        return StudentCreditLedger::query()
+            ->where('source_ledger_id', $opening->id)
+            ->where('lessons_delta', '<', 0)
+            ->exists();
+    }
+
+    /**
+     * 过期核销：对已过有效期且仍有剩余的购买/补录/结转 lot 记 expire 负向流水
+     * （只核销当前正余额内的部分；结课课程跳过——Phase 7 结课台账接管）。
+     *
+     * @return array{expired_lots: int, expired_lessons: int}
+     */
+    public function expireDueCredits(?CarbonInterface $asOf = null): array
+    {
+        $asOfDate = ($asOf ?? today())->toDateString();
+        $expiredLots = 0;
+        $expiredLessons = 0;
+
+        $pairs = StudentCreditLedger::query()
+            ->whereIn('type', [LedgerType::Purchase, LedgerType::Opening, LedgerType::Carry])
+            ->whereNotNull('expires_at')
+            ->whereDate('expires_at', '<', $asOfDate)
+            ->select('student_id', 'course_id')
+            ->distinct()
+            ->get();
+
+        foreach ($pairs as $pair) {
+            $result = $this->expireDueCreditsForCourse((int) $pair->student_id, (int) $pair->course_id, $asOfDate);
+            $expiredLots += $result['expired_lots'];
+            $expiredLessons += $result['expired_lessons'];
+        }
+
+        return [
+            'expired_lots' => $expiredLots,
+            'expired_lessons' => $expiredLessons,
+        ];
+    }
+
+    /**
+     * @return array{expired_lots: int, expired_lessons: int}
+     */
+    public function expireDueCreditsForCourse(int $studentId, int $courseId, ?string $asOfDate = null): array
+    {
+        if (Course::query()->whereKey($courseId)->where('status', 'finished')->exists()) {
+            return ['expired_lots' => 0, 'expired_lessons' => 0];
+        }
+
+        $asOfDate ??= today()->toDateString();
+        $student = Student::query()->findOrFail($studentId);
+
+        return DB::transaction(function () use ($student, $courseId, $asOfDate) {
+            $ledgers = StudentCreditLedger::query()
+                ->where('student_id', $student->id)
+                ->where('course_id', $courseId)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            /** @var list<array{id: int, expires_at: string|null, remaining: int}> $lots */
+            $lots = [];
+
+            foreach ($ledgers as $ledger) {
+                if (in_array($ledger->type, [LedgerType::Purchase, LedgerType::Opening, LedgerType::Carry], true)
+                    && (int) $ledger->lessons_delta > 0) {
+                    $lots[] = [
+                        'id' => (int) $ledger->id,
+                        'expires_at' => $ledger->expires_at?->format('Y-m-d'),
+                        'remaining' => (int) $ledger->lessons_delta,
+                    ];
+
+                    continue;
+                }
+
+                if ((int) $ledger->lessons_delta >= 0) {
+                    continue;
+                }
+
+                $need = abs((int) $ledger->lessons_delta);
+                foreach ($lots as $index => $lot) {
+                    if ($need <= 0) {
+                        break;
+                    }
+                    $take = min($lot['remaining'], $need);
+                    $lots[$index]['remaining'] -= $take;
+                    $need -= $take;
+                }
+            }
+
+            $balance = $this->balanceFor($student->id, $courseId);
+            $expiredLots = 0;
+            $expiredLessons = 0;
+
+            foreach ($lots as $lot) {
+                if ($lot['remaining'] <= 0) {
+                    continue;
+                }
+
+                if ($lot['expires_at'] === null || $lot['expires_at'] >= $asOfDate) {
+                    continue;
+                }
+
+                $toExpire = min($lot['remaining'], max(0, $balance));
+
+                if ($toExpire <= 0) {
+                    continue;
+                }
+
+                $this->applyDelta($student, LedgerType::Expire, -$toExpire, $courseId, [
+                    'remark' => "课次过期（来源流水 #{$lot['id']}，有效期至 {$lot['expires_at']}）",
+                    'allowNegative' => true,
+                    'sourceLedgerId' => $lot['id'],
+                ]);
+
+                $balance -= $toExpire;
+                $expiredLots++;
+                $expiredLessons += $toExpire;
+            }
+
+            return [
+                'expired_lots' => $expiredLots,
+                'expired_lessons' => $expiredLessons,
+            ];
+        });
     }
 
     /**

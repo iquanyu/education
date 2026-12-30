@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import {
+    AlertTriangle,
     BookOpen,
     Building2,
     CalendarCheck,
@@ -95,6 +96,11 @@ const mainNavItems = computed<NavItem[]>(() => [
                   title: '缴费记录',
                   href: '/admin/billing/payments',
                   icon: CreditCard,
+              },
+              {
+                  title: '欠费名单',
+                  href: '/admin/billing/overdue',
+                  icon: AlertTriangle,
               },
               {
                   title: '教师管理',
