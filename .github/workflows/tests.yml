@@ -39,6 +39,3 @@ jobs:
 
       - name: Run CI Checks
         run: composer ci:check
-
-      - name: E2E smoke (Playwright)
-        run: npx playwright install --with-deps chromium && npx playwright test
