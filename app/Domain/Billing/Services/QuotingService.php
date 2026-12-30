@@ -138,7 +138,7 @@ class QuotingService
 
         $billable = max(0, $gross - $creditPos - $alreadyCovered);
         $lessonsCredited = max(0, min($creditPos, max(0, $gross - $alreadyCovered)));
-        $price = Money::round($unitPrice ?? (float) ($courseClass->course?->lesson_price ?? 0));
+        $price = Money::round($unitPrice ?? (float) ($courseClass->course->lesson_price ?? 0));
         $listLessons = max(0, $packageCap);
 
         return [

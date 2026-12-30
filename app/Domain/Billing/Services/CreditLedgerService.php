@@ -138,7 +138,7 @@ class CreditLedgerService
     {
         $courseClass->loadMissing('course:id,total_lessons');
         $classDates = $courseClass->class_dates ?? [];
-        $packageCap = (int) ($courseClass->course?->total_lessons ?? 0);
+        $packageCap = (int) ($courseClass->course->total_lessons ?? 0);
 
         if ($packageCap <= 0) {
             $packageCap = count($classDates);
