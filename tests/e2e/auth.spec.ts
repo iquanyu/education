@@ -7,23 +7,32 @@ test.describe('认证测试', () => {
 
     test('应该显示登录页面', async ({ page }) => {
         await page.goto('/login');
-        await expect(page.locator('h1, h2')).toContainText(/登录|Login/);
+        await expect(page.locator('input[name="email"]')).toBeVisible();
+        await expect(page.locator('input[name="password"]')).toBeVisible();
     });
 
-    test('应该能够登录', async ({ page }) => {
+    test('应该能够登录并进入仪表盘', async ({ page }) => {
         await login(page);
         await expect(page).not.toHaveURL(/\/login/);
     });
 
     test('密码错误时应该停留在登录页', async ({ page }) => {
         await page.goto('/login');
-        await page.locator('input[name="phone"]').first().fill('13146148179');
-        await page
-            .locator('input[name="password"]')
-            .first()
-            .fill('wrong-password');
+        await page.locator('input[name="email"]').first().fill('test@example.com');
+        await page.locator('input[name="password"]').first().fill('wrong-password');
         await page.locator('button[type="submit"]').first().click();
 
-        await expect(page).toHaveURL(/\/login/);
+        await page.waitForURL((url) => url.pathname.startsWith('/login'), {
+            timeout: 10000,
+        });
+        await expect(page.locator('input[name="email"]')).toBeVisible();
+    });
+
+    test('未登录访问仪表盘应该跳转登录页', async ({ page }) => {
+        await page.goto('/dashboard');
+        await page.waitForURL((url) => url.pathname.startsWith('/login'), {
+            timeout: 10000,
+        });
+        await expect(page.locator('input[name="email"]')).toBeVisible();
     });
 });

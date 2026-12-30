@@ -1,4 +1,4 @@
-import type { PaymentCreateBillingMode } from "./billing";
+import type { PaymentCreateBillingMode } from './billing';
 
 /**
  * 新建缴费页（pages/Admin/Payments/Create.vue）及其步骤卡片的数据结构。

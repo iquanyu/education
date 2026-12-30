@@ -34,5 +34,11 @@ jobs:
       - name: Setup Application
         run: composer setup
 
+      - name: Generate Wayfinder routes
+        run: bash scripts/wayfinder-generate.sh
+
       - name: Run CI Checks
         run: composer ci:check
+
+      - name: E2E smoke (Playwright)
+        run: npx playwright install --with-deps chromium && npx playwright test

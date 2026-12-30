@@ -12,9 +12,9 @@
         "wayfinder:generate": "bash scripts/wayfinder-generate.sh"
     },
     "dependencies": {
-        "@inertiajs/core": "^2.3.29",
-        "@inertiajs/vite": "^3.0.0",
-        "@inertiajs/vue3": "^2.3.7",
+        "@inertiajs/core": "^3.12.0",
+        "@inertiajs/vite": "^3.12.0",
+        "@inertiajs/vue3": "^3.12.0",
         "@internationalized/date": "^3.12.0",
         "@laravel/passkeys": "^0.2.0",
         "@lucide/vue": "^1.17.0",

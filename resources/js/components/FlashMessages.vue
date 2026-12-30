@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { router, usePage } from "@inertiajs/vue3";
-import { nextTick, onMounted, onUnmounted } from "vue";
-import { Toaster, toast } from "vue-sonner";
+import { router, usePage } from '@inertiajs/vue3';
+import { nextTick, onMounted, onUnmounted } from 'vue';
+import { Toaster, toast } from 'vue-sonner';
 
 type Flash = {
     success?: string | null;
@@ -43,7 +43,7 @@ const showFlash = async (flash: Flash | undefined | null) => {
 onMounted(() => {
     void showFlash(page.props.flash as Flash | undefined);
 
-    removeSuccessListener = router.on("success", (event) => {
+    removeSuccessListener = router.on('success', (event) => {
         void showFlash(event.detail.page.props.flash as Flash | undefined);
     });
 });

@@ -1,6 +1,6 @@
-import type { ComputedRef, Ref } from "vue";
-import { computed, ref } from "vue";
-import { qrCode, recoveryCodes, secretKey } from "@/routes/two-factor";
+import type { ComputedRef, Ref } from 'vue';
+import { computed, ref } from 'vue';
+import { qrCode, recoveryCodes, secretKey } from '@/routes/two-factor';
 
 export type UseTwoFactorAuthReturn = {
     qrCodeSvg: Ref<string | null>;
@@ -31,7 +31,7 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
         method: string;
         url: string;
     }): Promise<T> => {
-        const { router } = await import("@inertiajs/vue3");
+        const { router } = await import('@inertiajs/vue3');
         const verb = route.method.toLowerCase();
         const fn = (
             router as unknown as Record<
@@ -51,7 +51,7 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
 
             qrCodeSvg.value = svg;
         } catch {
-            errors.value.push("Failed to fetch QR code");
+            errors.value.push('Failed to fetch QR code');
             qrCodeSvg.value = null;
         }
     };
@@ -64,7 +64,7 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
 
             manualSetupKey.value = key;
         } catch {
-            errors.value.push("Failed to fetch a setup key");
+            errors.value.push('Failed to fetch a setup key');
             manualSetupKey.value = null;
         }
     };
@@ -90,7 +90,7 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
             clearErrors();
             recoveryCodesList.value = await submit<string[]>(recoveryCodes());
         } catch {
-            errors.value.push("Failed to fetch recovery codes");
+            errors.value.push('Failed to fetch recovery codes');
             recoveryCodesList.value = [];
         }
     };
