@@ -22,5 +22,7 @@ class AccessServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadRoutesFrom(domain_route_path('access'));
+
+        Services\RegisterGates::boot($this);
     }
 }

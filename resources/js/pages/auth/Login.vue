@@ -9,14 +9,13 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { register } from '@/routes';
-import { store } from '@/routes/login';
 import { request } from '@/routes/password';
+import { store } from '@/routes/login';
 
 defineOptions({
     layout: {
         title: '登录账号',
-        description: '输入邮箱和密码登录',
+        description: '输入手机号和密码登录',
     },
 });
 
@@ -46,18 +45,18 @@ defineProps<{
     >
         <div class="grid gap-6">
             <div class="grid gap-2">
-                <Label for="email">邮箱地址</Label>
+                <Label for="phone">手机号</Label>
                 <Input
-                    id="email"
-                    type="email"
-                    name="email"
+                    id="phone"
+                    type="tel"
+                    name="phone"
                     required
                     v-focus
                     :tabindex="1"
-                    autocomplete="email"
-                    placeholder="email@example.com"
+                    autocomplete="tel"
+                    placeholder="请输入手机号"
                 />
-                <InputError :message="errors.email" />
+                <InputError :message="errors.phone" />
             </div>
 
             <div class="grid gap-2">
@@ -100,11 +99,6 @@ defineProps<{
                 <Spinner v-if="processing" />
                 登录
             </Button>
-        </div>
-
-        <div class="text-center text-sm text-muted-foreground">
-            还没有账号？
-            <TextLink :href="register()" :tabindex="5">注册账号</TextLink>
         </div>
     </Form>
 </template>

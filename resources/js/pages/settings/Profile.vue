@@ -73,6 +73,21 @@ const user = computed(() => page.props.auth.user);
                 <InputError class="mt-2" :message="errors.email" />
             </div>
 
+            <div class="grid gap-2">
+                <Label for="phone">手机号</Label>
+                <Input
+                    id="phone"
+                    type="tel"
+                    class="mt-1 block w-full"
+                    :model-value="(user.phone as string) ?? ''"
+                    disabled
+                    placeholder="未设置"
+                />
+                <p class="text-sm text-muted-foreground">
+                    登录账号，如需修改请联系管理员
+                </p>
+            </div>
+
             <div v-if="page.props.mustVerifyEmail && !user.email_verified_at">
                 <p class="-mt-4 text-sm text-muted-foreground">
                     Your email address is unverified.
