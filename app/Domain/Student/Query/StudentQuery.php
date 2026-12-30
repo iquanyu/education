@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Domain\Student\Query;
+
+use App\Domain\Access\Data\Sensitive;
+use App\Domain\Student\Data\StudentTag;
+use App\Domain\Student\Models\Student;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Http\Request;
+
+/**
+ * 学员列表读侧（四标签 + PII DTO）。
+ */
+class StudentQuery
+{
+    public function __construct(
+        protected StudentTagResolver $tagResolver,
+    ) {}
+
+    /**
+     * @return LengthAwarePaginator<int, StudentListDto>
+     */
+    public function paginate(Request $request): LengthAwarePaginator
+    {
+        $query = Student::query()
+            ->with(['school:id,name', 'community:id,name']);
+
+        if ($search = trim((string) $request->input('search'))) {
+            $query->where(fn ($q) => $q
+                ->where('name', 'like', "%{$search}%")
+                ->orWhere('parent_name', 'like', "%{$search}%")
+                ->orWhere('parent_phone', 'like', "%{$search}%"));
+        }
+
+        if ($schoolId = $request->input('school_id')) {
+            $query->where('school_id', $schoolId);
+        }
+
+        if ($grade = $request->input('grade')) {
+            $query->where('grade', $grade);
+        }
+
+        if ($communityId = $request->input('community_id')) {
+            $query->where('community_id', $communityId);
+        }
+
+        $paginator = $query
+            ->orderByDesc('id')
+            ->paginate((int) $request->input('per_page', 15));
+
+        $tags = $this->tagResolver->resolveMany($paginator->getCollection());
+
+        return $paginator->through(
+            fn (Student $student) => StudentListDto::from($student, $tags[$student->id] ?? null),
+        );
+    }
+}
+
+/**
+ * 学员列表行 DTO（parent_phone 声明 PII，序列化时中央脱敏）。
+ */
+class StudentListDto
+{
+    public function __construct(
+        public int $id,
+        public string $name,
+        public string $gender,
+        public ?string $age,
+        public ?int $schoolId,
+        public ?string $schoolName,
+        public ?string $grade,
+        public ?string $className,
+        public ?int $communityId,
+        public ?string $communityName,
+        public ?string $parentName,
+        #[Sensitive]
+        public ?string $parentPhone,
+        public string $source,
+        public string $tag,
+        public string $tagLabel,
+    ) {}
+
+    public static function from(Student $student, ?StudentTag $tag): self
+    {
+        $tag ??= StudentTag::NoEnrollment;
+
+        return new self(
+            id: $student->id,
+            name: $student->name,
+            gender: $student->gender->value,
+            age: $student->age !== null ? "{$student->age} 岁" : null,
+            schoolId: $student->school_id,
+            schoolName: $student->school?->name,
+            grade: $student->grade,
+            className: $student->class_name,
+            communityId: $student->community_id,
+            communityName: $student->community?->name,
+            parentName: $student->parent_name,
+            parentPhone: $student->parent_phone,
+            source: $student->source->value,
+            tag: $tag->value,
+            tagLabel: $tag->label(),
+        );
+    }
+}

@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import { BookOpen, FolderGit2, LayoutGrid } from '@lucide/vue';
+import { Link, usePage } from '@inertiajs/vue3';
+import {
+    Building2,
+    DoorOpen,
+    LayoutGrid,
+    MapPin,
+    UserCheck,
+    Users,
+} from '@lucide/vue';
+import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
@@ -17,26 +25,63 @@ import {
 import { dashboard } from '@/routes';
 import type { NavItem } from '@/types';
 
-const mainNavItems: NavItem[] = [
+const page = usePage();
+const role = computed(
+    () => (page.props.auth.user?.role as string | undefined) ?? '',
+);
+const canManageOperations = computed(
+    () => role.value === 'admin' || role.value === 'staff',
+);
+
+const mainNavItems = computed<NavItem[]>(() => [
     {
         title: '仪表盘',
         href: dashboard(),
         icon: LayoutGrid,
     },
-];
+    ...(canManageOperations.value
+        ? [
+              {
+                  title: '基础数据',
+                  href: '#',
+                  icon: Building2,
+                  children: [
+                      {
+                          title: '学校管理',
+                          href: '/admin/schools',
+                          icon: Building2,
+                      },
+                      {
+                          title: '小区管理',
+                          href: '/admin/communities',
+                          icon: MapPin,
+                      },
+                      {
+                          title: '教室管理',
+                          href: '/admin/classrooms',
+                          icon: DoorOpen,
+                      },
+                  ],
+              } satisfies NavItem,
+          ]
+        : []),
+    {
+        title: '学员管理',
+        href: '/admin/students',
+        icon: Users,
+    },
+    ...(canManageOperations.value
+        ? [
+              {
+                  title: '教师管理',
+                  href: '/admin/teachers',
+                  icon: UserCheck,
+              } satisfies NavItem,
+          ]
+        : []),
+]);
 
-const footerNavItems: NavItem[] = [
-    {
-        title: 'Repository',
-        href: 'https://github.com/laravel/vue-starter-kit',
-        icon: FolderGit2,
-    },
-    {
-        title: 'Documentation',
-        href: 'https://laravel.com/docs/starter-kits#vue',
-        icon: BookOpen,
-    },
-];
+const footerNavItems: NavItem[] = [];
 </script>
 
 <template>

@@ -1,0 +1,591 @@
+<script setup lang="ts">
+import { Head, router, useForm } from '@inertiajs/vue3';
+import {
+    MoreHorizontal,
+    Pencil,
+    Plus,
+    Search,
+    Trash2,
+    Users,
+} from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import Pagination from '@/components/Pagination.vue';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
+import AppLayout from '@/layouts/AppLayout.vue';
+import type { BreadcrumbItem } from '@/types';
+
+interface Student {
+    id: number;
+    name: string;
+    gender: string;
+    age: string | null;
+    schoolId: number | null;
+    schoolName: string | null;
+    grade: string | null;
+    className: string | null;
+    communityId: number | null;
+    communityName: string | null;
+    parentName: string | null;
+    parentPhone: string | null;
+    source: string;
+    tag: string;
+    tagLabel: string;
+}
+
+interface Paginated<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    from: number | null;
+    to: number | null;
+    total: number;
+    links: { url: string | null; label: string; active: boolean }[];
+}
+
+const props = defineProps<{
+    students: Paginated<Student>;
+    filters: {
+        search?: string;
+        school_id?: string;
+        grade?: string;
+        community_id?: string;
+    };
+}>();
+
+const breadcrumbs: BreadcrumbItem[] = [
+    { title: '学员管理', href: '/admin/students' },
+];
+
+const genderOptions: Record<string, string> = {
+    male: '男',
+    female: '女',
+};
+
+const sourceOptions: Record<string, string> = {
+    referral: '转介绍',
+    promotion: '地推',
+    online: '网络',
+    other: '其他',
+};
+
+const tagBadgeClass: Record<string, string> = {
+    enrolled: 'bg-emerald-100 text-emerald-700',
+    finished_not_left: 'bg-amber-100 text-amber-700',
+    left: 'bg-muted text-muted-foreground',
+    no_enrollment: 'bg-sky-100 text-sky-700',
+};
+
+const allGrades = [
+    '幼儿园小班',
+    '幼儿园中班',
+    '幼儿园大班',
+    '一年级',
+    '二年级',
+    '三年级',
+    '四年级',
+    '五年级',
+    '六年级',
+    '初一',
+    '初二',
+    '初三',
+    '高一',
+    '高二',
+    '高三',
+];
+
+const search = ref(props.filters.search || '');
+const gradeFilter = ref(props.filters.grade || 'all');
+const showDialog = ref(false);
+const editing = ref<Student | null>(null);
+const showDeleteDialog = ref(false);
+const deleting = ref<Student | null>(null);
+
+const form = useForm({
+    name: '',
+    gender: 'male',
+    birth_date: '',
+    school_id: '',
+    grade: '',
+    class_name: '',
+    community_id: '',
+    address: '',
+    parent_name: '',
+    parent_phone: '',
+    parent_relation: 'mother',
+    source: 'other',
+    remark: '',
+});
+
+let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+watch([search, gradeFilter], () => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+
+    debounceTimer = setTimeout(() => {
+        router.get(
+            '/admin/students',
+            {
+                search: search.value,
+                grade: gradeFilter.value === 'all' ? '' : gradeFilter.value,
+            },
+            { preserveState: true, preserveScroll: true },
+        );
+    }, 300);
+});
+
+const emptyTitle = computed(() =>
+    search.value || gradeFilter.value !== 'all'
+        ? '没有符合条件的学员'
+        : '暂无学员数据',
+);
+
+const openCreate = () => {
+    editing.value = null;
+    form.reset();
+    form.gender = 'male';
+    form.parent_relation = 'mother';
+    form.source = 'other';
+    showDialog.value = true;
+};
+
+const openEdit = (student: Student) => {
+    editing.value = student;
+    form.name = student.name;
+    form.gender = student.gender;
+    form.birth_date = '';
+    form.grade = student.grade || '';
+    form.class_name = student.className || '';
+    form.parent_name = student.parentName || '';
+    form.parent_phone = student.parentPhone || '';
+    form.parent_relation = 'mother';
+    form.source = student.source;
+    form.remark = '';
+    showDialog.value = true;
+};
+
+const submit = () => {
+    if (editing.value) {
+        form.put(`/admin/students/${editing.value.id}`, {
+            onSuccess: () => {
+                showDialog.value = false;
+                form.reset();
+            },
+        });
+    } else {
+        form.post('/admin/students', {
+            onSuccess: () => {
+                showDialog.value = false;
+                form.reset();
+            },
+        });
+    }
+};
+
+const confirmDelete = () => {
+    if (deleting.value) {
+        router.delete(`/admin/students/${deleting.value.id}`);
+        deleting.value = null;
+    }
+};
+</script>
+
+<template>
+    <AppLayout :breadcrumbs="breadcrumbs">
+        <Head title="学员管理" />
+
+        <div class="space-y-6 p-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-2xl font-semibold tracking-tight">
+                        学员管理
+                    </h1>
+                    <p class="text-sm text-muted-foreground">
+                        共 {{ students.total }} 名学员
+                    </p>
+                </div>
+                <Button size="sm" @click="openCreate">
+                    <Plus class="mr-2 h-4 w-4" />
+                    新增学员
+                </Button>
+            </div>
+
+            <Card>
+                <CardContent class="pt-6">
+                    <div class="flex flex-wrap gap-4">
+                        <div class="relative">
+                            <Search
+                                class="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                            />
+                            <Input
+                                v-model="search"
+                                placeholder="搜索姓名 / 家长 / 手机号..."
+                                class="w-[240px] pl-9"
+                            />
+                        </div>
+                        <Select v-model="gradeFilter">
+                            <SelectTrigger class="w-[140px]">
+                                <SelectValue placeholder="年级" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">全部年级</SelectItem>
+                                <SelectItem
+                                    v-for="grade in allGrades"
+                                    :key="grade"
+                                    :value="grade"
+                                >
+                                    {{ grade }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardContent class="p-0">
+                    <div class="overflow-x-auto">
+                        <Table>
+                            <TableHeader>
+                                <TableRow class="bg-muted/50 hover:bg-muted/50">
+                                    <TableHead class="font-semibold"
+                                        >学员</TableHead
+                                    >
+                                    <TableHead class="font-semibold"
+                                        >标签</TableHead
+                                    >
+                                    <TableHead class="font-semibold"
+                                        >就读学校</TableHead
+                                    >
+                                    <TableHead class="font-semibold"
+                                        >家长联系</TableHead
+                                    >
+                                    <TableHead class="font-semibold"
+                                        >来源</TableHead
+                                    >
+                                    <TableHead class="w-[70px]"></TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                <TableRow v-if="students.data.length === 0">
+                                    <TableCell
+                                        colspan="6"
+                                        class="h-32 text-center"
+                                    >
+                                        <div
+                                            class="flex flex-col items-center gap-2"
+                                        >
+                                            <Users
+                                                class="h-8 w-8 text-muted-foreground/50"
+                                            />
+                                            <p class="text-muted-foreground">
+                                                {{ emptyTitle }}
+                                            </p>
+                                        </div>
+                                    </TableCell>
+                                </TableRow>
+                                <TableRow
+                                    v-for="student in students.data"
+                                    :key="student.id"
+                                >
+                                    <TableCell>
+                                        <div class="font-medium">
+                                            {{ student.name }}
+                                        </div>
+                                        <div
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{
+                                                genderOptions[student.gender] ||
+                                                student.gender
+                                            }}
+                                            <span v-if="student.age">
+                                                · {{ student.age }}</span
+                                            >
+                                            <span v-if="student.grade">
+                                                · {{ student.grade }}</span
+                                            >
+                                        </div>
+                                    </TableCell>
+                                    <TableCell>
+                                        <span
+                                            :class="[
+                                                'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
+                                                tagBadgeClass[student.tag],
+                                            ]"
+                                        >
+                                            {{ student.tagLabel }}
+                                        </span>
+                                    </TableCell>
+                                    <TableCell>
+                                        <div>
+                                            {{ student.schoolName || '-' }}
+                                        </div>
+                                        <div
+                                            v-if="student.className"
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ student.className }}
+                                        </div>
+                                    </TableCell>
+                                    <TableCell>
+                                        <div>
+                                            {{ student.parentName || '-' }}
+                                        </div>
+                                        <div
+                                            v-if="student.parentPhone"
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ student.parentPhone }}
+                                        </div>
+                                    </TableCell>
+                                    <TableCell>
+                                        {{
+                                            sourceOptions[student.source] ||
+                                            student.source
+                                        }}
+                                    </TableCell>
+                                    <TableCell>
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger as-child>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    :aria-label="`操作 ${student.name}`"
+                                                >
+                                                    <MoreHorizontal
+                                                        class="h-4 w-4"
+                                                    />
+                                                </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end">
+                                                <DropdownMenuItem
+                                                    class="cursor-pointer"
+                                                    @click="openEdit(student)"
+                                                >
+                                                    <Pencil
+                                                        class="mr-2 h-4 w-4"
+                                                    />
+                                                    编辑
+                                                </DropdownMenuItem>
+                                                <DropdownMenuSeparator />
+                                                <DropdownMenuItem
+                                                    class="cursor-pointer text-destructive"
+                                                    @click="
+                                                        deleting = student;
+                                                        showDeleteDialog = true;
+                                                    "
+                                                >
+                                                    <Trash2
+                                                        class="mr-2 h-4 w-4"
+                                                    />
+                                                    删除
+                                                </DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    </TableCell>
+                                </TableRow>
+                            </TableBody>
+                        </Table>
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Pagination
+                v-if="students.last_page > 1"
+                :current-page="students.current_page"
+                :last-page="students.last_page"
+                :from="students.from"
+                :to="students.to"
+                :total="students.total"
+                :links="students.links"
+            />
+        </div>
+
+        <Dialog v-model:open="showDialog">
+            <DialogContent class="max-h-[85vh] sm:max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>{{
+                        editing ? '编辑学员' : '新增学员'
+                    }}</DialogTitle>
+                </DialogHeader>
+                <form class="space-y-4" @submit.prevent="submit">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="space-y-2">
+                            <Label for="name">学员姓名</Label>
+                            <Input
+                                id="name"
+                                v-model="form.name"
+                                placeholder="请输入姓名"
+                            />
+                            <p
+                                v-if="form.errors.name"
+                                class="text-xs text-destructive"
+                            >
+                                {{ form.errors.name }}
+                            </p>
+                        </div>
+                        <div class="space-y-2">
+                            <Label>性别</Label>
+                            <Select v-model="form.gender">
+                                <SelectTrigger>
+                                    <SelectValue placeholder="选择性别" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="male">男</SelectItem>
+                                    <SelectItem value="female">女</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="space-y-2">
+                            <Label for="birth_date">出生日期</Label>
+                            <Input
+                                id="birth_date"
+                                v-model="form.birth_date"
+                                type="date"
+                            />
+                        </div>
+                        <div class="space-y-2">
+                            <Label>年级</Label>
+                            <Select v-model="form.grade">
+                                <SelectTrigger>
+                                    <SelectValue placeholder="选择年级" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem
+                                        v-for="grade in allGrades"
+                                        :key="grade"
+                                        :value="grade"
+                                    >
+                                        {{ grade }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="space-y-2">
+                            <Label>来源</Label>
+                            <Select v-model="form.source">
+                                <SelectTrigger>
+                                    <SelectValue placeholder="选择来源" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem
+                                        v-for="(label, value) in sourceOptions"
+                                        :key="value"
+                                        :value="value"
+                                    >
+                                        {{ label }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div class="space-y-2">
+                            <Label for="class_name">就读班级</Label>
+                            <Input
+                                id="class_name"
+                                v-model="form.class_name"
+                                placeholder="如：3 班"
+                            />
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="space-y-2">
+                            <Label for="parent_name">家长姓名</Label>
+                            <Input
+                                id="parent_name"
+                                v-model="form.parent_name"
+                                placeholder="请输入家长姓名"
+                            />
+                        </div>
+                        <div class="space-y-2">
+                            <Label for="parent_phone">家长手机号</Label>
+                            <Input
+                                id="parent_phone"
+                                v-model="form.parent_phone"
+                                type="tel"
+                                placeholder="用于联系与登录"
+                            />
+                            <p
+                                v-if="form.errors.parent_phone"
+                                class="text-xs text-destructive"
+                            >
+                                {{ form.errors.parent_phone }}
+                            </p>
+                        </div>
+                    </div>
+                    <div class="space-y-2">
+                        <Label for="address">家庭住址</Label>
+                        <Input
+                            id="address"
+                            v-model="form.address"
+                            placeholder="请输入家庭住址"
+                        />
+                    </div>
+                    <div class="space-y-2">
+                        <Label for="remark">备注</Label>
+                        <Input
+                            id="remark"
+                            v-model="form.remark"
+                            placeholder="请输入备注"
+                        />
+                    </div>
+                </form>
+                <DialogFooter>
+                    <Button variant="outline" @click="showDialog = false">
+                        取消
+                    </Button>
+                    <Button :disabled="form.processing" @click="submit">
+                        {{ editing ? '保存修改' : '创建学员' }}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+
+        <ConfirmDialog
+            v-model:open="showDeleteDialog"
+            title="确认删除学员"
+            description="确定要删除这名学员吗？有缴费记录的学员将无法删除。"
+            confirm-text="删除"
+            variant="destructive"
+            :icon="Trash2"
+            @confirm="confirmDelete"
+        />
+    </AppLayout>
+</template>

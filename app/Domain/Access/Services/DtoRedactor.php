@@ -106,7 +106,7 @@ class DtoRedactor
     {
         return match (true) {
             $value instanceof BackedEnum, $value instanceof UnitEnum => $value,
-            str_ends_with($name, 'phone') && is_string($value) => PhoneMask::mask($value),
+            str_ends_with(strtolower($name), 'phone') && is_string($value) => PhoneMask::mask($value),
             is_scalar($value) => null,
             default => $value,
         };
