@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ArrowLeft } from '@lucide/vue';
+import { ArrowLeft, Info } from '@lucide/vue';
 import { computed, provide, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
@@ -40,6 +40,7 @@ type Props = {
     studentDiscount?: PaymentCreateDiscount | null;
     methodOptions?: { value: string; label: string }[];
     preferredBillingMode?: string;
+    courseFinish?: boolean;
     hasOpenMonthly?: boolean;
     openMonthlyInstallments?: PaymentCreateOpenInstallment[];
     monthlyOpenPreview?: PaymentCreateMonthlyPreview | null;
@@ -66,6 +67,7 @@ const props = withDefaults(defineProps<Props>(), {
     studentDiscount: null,
     methodOptions: () => [],
     preferredBillingMode: 'full',
+    courseFinish: false,
     hasOpenMonthly: false,
     openMonthlyInstallments: () => [],
     monthlyOpenPreview: null,
@@ -94,6 +96,7 @@ const reloadPaymentContext = (billingMode?: string) => {
             student_id: selection.value.studentId || undefined,
             course_class_id: selection.value.classId || undefined,
             billing_mode: billingMode || form.billing_mode || undefined,
+            course_finish: props.courseFinish || undefined,
         },
         { preserveScroll: true },
     );
@@ -412,6 +415,7 @@ const submit = () => {
             amount: data.amount,
             lessons: data.lessons,
             remark: data.remark || null,
+            course_finish: props.courseFinish || undefined,
         })).post('/admin/billing/payments', {
             onFinish: () => {
                 form.transform((data) => data);
@@ -494,6 +498,14 @@ const submit = () => {
             >
                 3. 收款
             </button>
+        </div>
+
+        <div
+            v-if="courseFinish"
+            class="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm dark:border-amber-900 dark:bg-amber-950/40"
+        >
+            <Info class="size-4 shrink-0 text-amber-600" />
+            课程结课缴清模式：月缴当月未结束也须先缴清，缴清后请回到结课页继续操作。
         </div>
 
         <form class="space-y-6" @submit.prevent="submit">

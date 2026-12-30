@@ -11,6 +11,7 @@ use App\Domain\Billing\Models\Payment;
 use App\Domain\Billing\Models\PaymentRefund;
 use App\Domain\Billing\Services\Installments\InstallmentService;
 use App\Domain\Catalog\Data\CourseStatus;
+use App\Domain\Catalog\Models\Course;
 use App\Domain\Enrollment\Data\EnrollmentStatus;
 use App\Domain\Enrollment\Data\PaymentStatus as EnrollmentPaymentStatus;
 use App\Domain\Enrollment\Models\Enrollment;
@@ -283,6 +284,14 @@ class PaymentService
      */
     public function refundPayment(Payment $payment, array $validated, ?User $actor = null): Payment
     {
+        // 课程结课防线（Phase 7 切片 5）：结课课程上的退费全拒（余额走结课余额台账）
+        $courseStatus = Course::query()->whereKey($payment->course_id)->value('status');
+        if ($courseStatus === CourseStatus::Finished->value) {
+            throw ValidationException::withMessages([
+                'payment' => '课程已结课，退费请走结课余额台账',
+            ]);
+        }
+
         $removeFromClass = (bool) ($validated['remove_from_class'] ?? false);
         $refundRemark = trim((string) ($validated['remark'] ?? ''));
         $refundMethod = $validated['refund_method'] ?? null;
@@ -419,6 +428,7 @@ class PaymentService
      * 不走 anchorQuote，避免按整包收费。月缴走 finalizeForSettlement（不代收当月）。
      *
      * @param  'carry'|'refund'  $prepaidDisposition  预收正余额：结转下期或按折后单价退费（§2.7）
+     * @param  bool  $writeCarryMarker  写结转流水；课程结课传 false——正余额走结课余额台账留痕（Phase 7 切片 5 接线）
      */
     public function settleAndFinish(
         Student $student,
@@ -426,8 +436,9 @@ class PaymentService
         ?User $actor = null,
         string $prepaidDisposition = 'carry',
         bool $requireCurrentMonthPaid = false,
+        bool $writeCarryMarker = true,
     ): ?Payment {
-        $settled = DB::transaction(function () use ($student, $courseClass, $actor, $prepaidDisposition, $requireCurrentMonthPaid) {
+        $settled = DB::transaction(function () use ($student, $courseClass, $actor, $prepaidDisposition, $requireCurrentMonthPaid, $writeCarryMarker) {
             $enrollment = Enrollment::query()
                 ->where('student_id', $student->id)
                 ->where('course_class_id', $courseClass->id)
@@ -533,8 +544,8 @@ class PaymentService
                         '结课退费：非现金余额冲正作废',
                     );
                 }
-            } elseif ($prepaidDisposition === 'carry' && $prepaid['carry_lessons'] > 0) {
-                // 课程结课场景由结课余额台账留痕（Phase 7）；零值结转流水保留对账语义
+            } elseif ($prepaidDisposition === 'carry' && $prepaid['carry_lessons'] > 0 && $writeCarryMarker) {
+                // 课程结课（writeCarryMarker=false）由结课余额台账留痕（Phase 7 切片 5 接线）
                 $this->credits->recordPrepaidLeaveCarry(
                     $student,
                     $courseClass,

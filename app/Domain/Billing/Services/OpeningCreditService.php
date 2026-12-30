@@ -3,6 +3,8 @@
 namespace App\Domain\Billing\Services;
 
 use App\Domain\Billing\Models\Payment;
+use App\Domain\Catalog\Data\CourseStatus;
+use App\Domain\Catalog\Models\Course;
 use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Student\Models\Student;
 use App\Models\User;
@@ -43,6 +45,7 @@ class OpeningCreditService
         string $paymentDate,
         ?User $actor = null,
     ): Payment {
+        $this->assertCourseNotFinished($courseId);
         $courseUnitPrice = $this->courseUnitPrice($courseId);
         $unitPrice = $courseUnitPrice > 0 ? $courseUnitPrice : 1.0;
         $finalAmount = Money::round(Money::multiply($lessons, $unitPrice));
@@ -158,5 +161,19 @@ class OpeningCreditService
         ])->first();
 
         return $row !== null ? (int) $row->course_class_id : null;
+    }
+
+    /**
+     * 课程结课防线（Phase 7 切片 5）：结课课程不能补录课次。
+     */
+    protected function assertCourseNotFinished(int $courseId): void
+    {
+        $status = Course::query()->whereKey($courseId)->value('status');
+
+        if ($status === CourseStatus::Finished->value) {
+            throw ValidationException::withMessages([
+                'course' => '课程已结课，不能补录课次',
+            ]);
+        }
     }
 }

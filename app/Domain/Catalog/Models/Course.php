@@ -5,10 +5,14 @@ namespace App\Domain\Catalog\Models;
 use App\Domain\Catalog\Data\CourseStatus;
 use App\Domain\Catalog\Data\CourseType;
 use App\Domain\Catalog\Data\GradeType;
+use App\Domain\Finishing\Models\CourseFinishBalance;
+use App\Domain\Finishing\Models\CourseFinishReport;
 use App\Domain\Scheduling\Models\CourseClass;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
 /**
  * 课程（目录属性：is_enrollable 可随时切换；finished 由结课流程写入，不可逆）。
@@ -24,6 +28,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $total_price
  * @property CourseStatus $status
  * @property bool $is_enrollable
+ * @property Carbon|null $finished_at
+ * @property int|null $finished_by
  */
 class Course extends Model
 {
@@ -53,6 +59,7 @@ class Course extends Model
             'grade_type' => GradeType::class,
             'status' => CourseStatus::class,
             'is_enrollable' => 'boolean',
+            'finished_at' => 'datetime',
             'start_date' => 'date',
             'end_date' => 'date',
         ];
@@ -66,6 +73,26 @@ class Course extends Model
     public function classes(): HasMany
     {
         return $this->hasMany(CourseClass::class);
+    }
+
+    /**
+     * 结课报告（Finishing 域；一课一份不可变快照）。
+     *
+     * @return HasOne<CourseFinishReport, $this>
+     */
+    public function finishReport(): HasOne
+    {
+        return $this->hasOne(CourseFinishReport::class);
+    }
+
+    /**
+     * 结课剩余权益（Finishing 域）。
+     *
+     * @return HasMany<CourseFinishBalance, $this>
+     */
+    public function finishBalances(): HasMany
+    {
+        return $this->hasMany(CourseFinishBalance::class);
     }
 
     /**

@@ -20,3 +20,4 @@ require __DIR__.'/admin/attendance.php';
 require __DIR__.'/admin/billing.php';
 require __DIR__.'/admin/communication.php';
 require __DIR__.'/admin/operations.php';
+require __DIR__.'/admin/finishing.php';

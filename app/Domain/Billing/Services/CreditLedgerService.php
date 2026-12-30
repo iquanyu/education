@@ -696,6 +696,26 @@ class CreditLedgerService
     }
 
     /**
+     * 结课余额冻结有效期：剩余 lot 的 expires_at 置空
+     * （结课剩余权益不过期；老仓 freezeCreditLotExpiry 移植）。
+     *
+     * @param  list<array<string, mixed>>  $lots
+     */
+    public function freezeCreditLotExpiry(array $lots): void
+    {
+        $ledgerIds = collect($lots)
+            ->filter(fn (array $lot): bool => (int) ($lot['remaining'] ?? 0) > 0 && ($lot['expires_at'] ?? null) !== null)
+            ->pluck('ledger_id')
+            ->all();
+
+        if ($ledgerIds === []) {
+            return;
+        }
+
+        StudentCreditLedger::query()->whereIn('id', $ledgerIds)->update(['expires_at' => null]);
+    }
+
+    /**
      * 结课余额冲正作废（refund/adjust 负向；非现金余额不出凭证只能冲正）。
      */
     public function recordFinishReduction(

@@ -6,6 +6,6 @@ use Illuminate\Support\Facades\Route;
 // Catalog 域路由（课程目录）
 Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
     Route::resource('courses', CourseController::class)
-        ->only(['index', 'store', 'update', 'destroy'])
+        ->only(['index', 'show', 'store', 'update', 'destroy'])
         ->names('admin.courses');
 });

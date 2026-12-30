@@ -194,6 +194,9 @@ class PaymentController extends Controller
                 abort(404);
             }
 
+            // 结课缴清入口（course_finish=1）：当月未结束也须先收（requireCurrentMonthPaid 口径）
+            $allowCurrentMonth = $request->boolean('course_finish');
+
             $this->installments->collect($installment, [
                 'payment_method' => $validated['payment_method'],
                 'payment_date' => $validated['payment_date'],
@@ -201,7 +204,13 @@ class PaymentController extends Controller
                 'amount' => $validated['amount'] ?? null,
                 'lessons' => $validated['lessons'] ?? null,
                 'remark' => $validated['remark'] ?? null,
-            ], $request->user());
+            ], $request->user(), $allowCurrentMonth);
+
+            if ($allowCurrentMonth) {
+                return redirect()
+                    ->route('admin.courses.finish.show', $courseClass->course_id)
+                    ->with('toast', ['type' => 'success', 'message' => '月缴已缴清，请继续课程结课']);
+            }
 
             return redirect()
                 ->to("/admin/classes/{$courseClass->id}")
@@ -289,7 +298,12 @@ class PaymentController extends Controller
             $hasOpenMonthly = $this->installments->hasOpenPlan($student->id, $courseClass->id);
 
             if ($hasOpenMonthly) {
-                $openMonthlyInstallments = $this->installments->openInstallmentsFor($student, $courseClass);
+                // 结课缴清模式当月未结束也须可收（requireCurrentMonthPaid 口径）
+                $openMonthlyInstallments = $this->installments->openInstallmentsFor(
+                    $student,
+                    $courseClass,
+                    $request->boolean('course_finish'),
+                );
             } else {
                 $monthlyOpenPreview = $this->installments->previewOpenCollectable(
                     $student,
@@ -421,6 +435,7 @@ class PaymentController extends Controller
                 ->values()
                 ->all(),
             'preferredBillingMode' => $preferredBillingMode,
+            'courseFinish' => $request->boolean('course_finish'),
             'hasOpenMonthly' => $hasOpenMonthly,
             'openMonthlyInstallments' => $openMonthlyInstallments,
             'monthlyOpenPreview' => $monthlyOpenPreview,

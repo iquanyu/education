@@ -3,6 +3,8 @@
 namespace App\Domain\Enrollment\Services;
 
 use App\Domain\Billing\Services\CreditLedgerService;
+use App\Domain\Catalog\Data\CourseStatus;
+use App\Domain\Catalog\Models\Course;
 use App\Domain\Enrollment\Data\EnrollmentStatus;
 use App\Domain\Enrollment\Data\PaymentStatus;
 use App\Domain\Enrollment\Models\Enrollment;
@@ -320,6 +322,17 @@ class EnrollmentService
 
     protected function assertClassAccepting(CourseClass $class): void
     {
+        // 课程结课防线（Phase 7 切片 5）：结课课程上的报名/转入全拒
+        $courseStatus = $class->relationLoaded('course')
+            ? $class->course->status
+            : Course::query()->whereKey($class->course_id)->value('status');
+
+        if ($courseStatus === CourseStatus::Finished->value) {
+            throw ValidationException::withMessages([
+                'course_class_id' => '课程已结课，不能报名或转入',
+            ]);
+        }
+
         if ($class->status !== ClassStatus::Active) {
             throw ValidationException::withMessages([
                 'course_class_id' => "班级「{$class->name}」不是开课中状态，不能报名或转入",
