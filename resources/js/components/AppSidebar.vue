@@ -7,10 +7,13 @@ import {
     Building2,
     CalendarCheck,
     CalendarDays,
+    CheckSquare,
     CreditCard,
     DoorOpen,
+    HeartPulse,
     Landmark,
     LayoutGrid,
+    Lightbulb,
     MapPin,
     ScrollText,
     Settings,
@@ -101,6 +104,11 @@ const mainNavItems = computed<NavItem[]>(() => [
         href: '/admin/attendance',
         icon: CalendarCheck,
     },
+    {
+        title: '待办中心',
+        href: '/admin/todos',
+        icon: CheckSquare,
+    },
     ...(canManageOperations.value
         ? [
               {
@@ -145,6 +153,16 @@ const mainNavItems = computed<NavItem[]>(() => [
                   href: '#',
                   icon: Settings,
                   children: [
+                      {
+                          title: '学员健康度',
+                          href: '/admin/student-health',
+                          icon: HeartPulse,
+                      },
+                      {
+                          title: '学员洞察',
+                          href: '/admin/insights',
+                          icon: Lightbulb,
+                      },
                       {
                           title: '操作日志',
                           href: '/admin/operation-logs',
