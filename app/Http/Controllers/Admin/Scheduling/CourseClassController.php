@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Scheduling;
 
 use App\Domain\Access\Services\DtoRedactor;
+use App\Domain\Attendance\Query\StatisticsQuery;
 use App\Domain\Catalog\Query\CourseQuery;
 use App\Domain\Directory\Models\Classroom;
 use App\Domain\Enrollment\Query\RosterQuery;
@@ -28,6 +29,7 @@ class CourseClassController extends Controller
         protected DtoRedactor $redactor,
         protected SuspendClass $suspendClass,
         protected ResumeClass $resumeClass,
+        protected StatisticsQuery $attendanceQuery,
     ) {}
 
     public function index(Request $request): Response
@@ -62,6 +64,7 @@ class CourseClassController extends Controller
             'roster' => $roster->values()->all(),
             'transferTargets' => $this->query->transferTargets($class->id),
             'suspensions' => $this->query->suspensions($class),
+            'attendanceMatrix' => $this->attendanceQuery->matrixForClass($class),
         ]);
     }
 

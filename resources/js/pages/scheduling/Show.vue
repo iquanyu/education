@@ -20,6 +20,7 @@ import {
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
+import AttendanceTab from '@/components/attendance/AttendanceTab.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import AlertError from '@/components/AlertError.vue';
 import { Badge } from '@/components/ui/badge';
@@ -103,11 +104,22 @@ interface SuspensionEntry {
     resumedByName: string | null;
 }
 
+interface AttendanceMatrix {
+    dates: string[];
+    suspendedDates: string[];
+    students: {
+        studentId: number;
+        studentName: string;
+        cells: Record<string, { status: string; label: string }>;
+    }[];
+}
+
 const props = defineProps<{
     courseClass: ClassDetail;
     roster: RosterEntry[];
     transferTargets: TransferTarget[];
     suspensions: SuspensionEntry[];
+    attendanceMatrix: AttendanceMatrix;
 }>();
 
 const page = usePage();
@@ -651,6 +663,13 @@ const submitResume = () => {
                 </Table>
             </CardContent>
         </Card>
+
+        <!-- 考勤矩阵（学员 × 课次，停课区间只读列） -->
+        <AttendanceTab
+            :dates="attendanceMatrix.dates"
+            :suspended-dates="attendanceMatrix.suspendedDates"
+            :students="attendanceMatrix.students"
+        />
     </div>
 
     <!-- 报名/试听对话框 -->

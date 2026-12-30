@@ -156,6 +156,20 @@ const entryTone = (entry: CalendarEntry): string => {
                 >
                     <AlertCircle class="size-4" /> {{ needsCount }} 课次待点名
                 </Button>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    @click="router.get('/admin/attendance/gaps')"
+                >
+                    漏点名
+                </Button>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    @click="router.get('/admin/attendance/statistics')"
+                >
+                    统计
+                </Button>
                 <Button variant="outline" size="sm" @click="prevMonth">
                     上月
                 </Button>

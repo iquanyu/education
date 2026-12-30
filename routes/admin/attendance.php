@@ -2,10 +2,11 @@
 
 use App\Http\Controllers\Admin\Attendance\CalendarController;
 use App\Http\Controllers\Admin\Attendance\MakeupController;
+use App\Http\Controllers\Admin\Attendance\ReportController;
 use App\Http\Controllers\Admin\Attendance\RollCallController;
 use Illuminate\Support\Facades\Route;
 
-// Attendance 域路由（点名 + 教学日历 + 补课；漏点名/统计随切片 4 加入）
+// Attendance 域路由（点名 + 教学日历 + 补课 + 漏点名/统计/导出）
 Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
     Route::get('/attendance', [CalendarController::class, 'index'])
         ->name('admin.attendance.index');
@@ -26,4 +27,14 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
         ->name('admin.attendance.makeup.complete');
     Route::post('/attendance/makeup/{makeup}/cancel', [MakeupController::class, 'cancel'])
         ->name('admin.attendance.makeup.cancel');
+
+    // 漏点名 / 统计 / 导出
+    Route::get('/attendance/gaps', [ReportController::class, 'gaps'])
+        ->name('admin.attendance.gaps');
+    Route::get('/attendance/gaps/export', [ReportController::class, 'exportGaps'])
+        ->name('admin.attendance.gaps.export');
+    Route::get('/attendance/statistics', [ReportController::class, 'statistics'])
+        ->name('admin.attendance.statistics');
+    Route::get('/attendance/statistics/export', [ReportController::class, 'exportStatistics'])
+        ->name('admin.attendance.statistics.export');
 });
