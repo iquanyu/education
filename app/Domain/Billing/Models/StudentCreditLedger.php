@@ -82,6 +82,16 @@ class StudentCreditLedger extends Model
     }
 
     /**
+     * 关联缴费单（lot 现金来源判定）。
+     *
+     * @return BelongsTo<Payment, $this>
+     */
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(Payment::class);
+    }
+
+    /**
      * 来源流水（冲正指向原 opening / 过期指向来源 lot）。
      *
      * @return BelongsTo<StudentCreditLedger, $this>

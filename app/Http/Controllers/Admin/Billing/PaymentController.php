@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Billing;
 
 use App\Domain\Billing\Data\BillingMode;
 use App\Domain\Billing\Data\PaymentMethod;
+use App\Domain\Billing\Data\PaymentStatus;
 use App\Domain\Billing\Models\Payment;
 use App\Domain\Billing\Models\PaymentInstallment;
 use App\Domain\Billing\Query\PaymentQuery;
@@ -303,7 +304,6 @@ class PaymentController extends Controller
                     : BillingMode::Full->value;
             }
 
-
             if ($hasOpenMonthly && in_array($preferredBillingMode, [BillingMode::Full->value, BillingMode::Lessons->value], true)) {
                 $preferredBillingMode = 'monthly_collect';
             }
@@ -428,14 +428,72 @@ class PaymentController extends Controller
     }
 
     /**
-     * 缴费单详情（退费操作随切片 5 加入）。
+     * 缴费单详情（含退费报价：折后单价 × 剩余 lot 三层封顶）。
      */
     public function show(Payment $payment): Response
     {
         $this->authorize('viewAny', Payment::class);
 
+        $detail = $this->paymentQuery->detail($payment);
+        $canRefund = $payment->status === PaymentStatus::Paid
+            && $payment->billing_mode !== BillingMode::Monthly;
+
+        $refundQuote = $canRefund ? $this->credits->refundQuote($payment) : null;
+
         return Inertia::render('billing/Payments/Show', [
-            'payment' => $this->paymentQuery->detail($payment),
+            'payment' => $detail,
+            'canRefund' => $canRefund,
+            'refundQuote' => $refundQuote,
         ]);
+    }
+
+    /**
+     * 退费（remove_from_class 可选；月缴实收退费自动重开该期）。
+     */
+    public function refund(Request $request, Payment $payment): RedirectResponse
+    {
+        $this->authorize('viewAny', Payment::class);
+
+        if (! $request->user()->canManageOperations()) {
+            abort(403, '退费操作仅限管理员与教务');
+        }
+
+        $validated = $request->validate([
+            'remove_from_class' => ['nullable', 'boolean'],
+            'remark' => ['nullable', 'string', 'max:500'],
+            'refund_method' => ['nullable', 'in:cash,wechat,alipay,bank'],
+            'refund_date' => ['nullable', 'date'],
+        ]);
+
+        $this->payments->refundPayment($payment, $validated, $request->user());
+
+        return back()->with('toast', ['type' => 'success', 'message' => '退费成功']);
+    }
+
+    /**
+     * 单人结课结算（月缴 finalize 不代收当月；非月缴只收欠课；预收结转/退费）。
+     */
+    public function settleStudent(Request $request, Student $student, CourseClass $courseClass): RedirectResponse
+    {
+        $this->authorize('view', $courseClass);
+
+        if (! $request->user()->canManageOperations()) {
+            abort(403, '结算操作仅限管理员与教务');
+        }
+
+        $validated = $request->validate([
+            'prepaid_disposition' => ['nullable', 'in:carry,refund'],
+        ]);
+
+        $disposition = ($validated['prepaid_disposition'] ?? 'carry') === 'refund' ? 'refund' : 'carry';
+
+        $this->payments->settleAndFinish(
+            $student,
+            $courseClass,
+            $request->user(),
+            $disposition,
+        );
+
+        return back()->with('toast', ['type' => 'success', 'message' => '结算完成，报名已结课']);
     }
 }

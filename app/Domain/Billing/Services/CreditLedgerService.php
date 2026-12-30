@@ -2,13 +2,22 @@
 
 namespace App\Domain\Billing\Services;
 
+use App\Domain\Attendance\Data\AttendanceStatus;
+use App\Domain\Attendance\Models\AttendanceRecord;
 use App\Domain\Billing\Data\LedgerType;
+use App\Domain\Billing\Data\PaymentMethod;
 use App\Domain\Billing\Data\PaymentStatus;
 use App\Domain\Billing\Models\Payment;
 use App\Domain\Billing\Models\StudentCourseCredit;
 use App\Domain\Billing\Models\StudentCreditLedger;
+use App\Domain\Billing\Services\Installments\InstallmentService;
+use App\Domain\Enrollment\Data\EnrollmentStatus;
+use App\Domain\Enrollment\Data\PaymentStatus as EnrollmentPaymentStatus;
+use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
+use App\Support\Money;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -171,6 +180,484 @@ class CreditLedgerService
             'skipped_before_enroll' => $skipped,
             'remaining_from_enroll' => $remaining,
         ];
+    }
+
+    /**
+     * 剩余课次批次（FIFO 消耗后）：现金可退性只来自 lot——
+     * purchase/opening/carry 且关联已实收（Paid、final>0、非 carry 方式）。
+     * 负流水按 FIFO 从既有 lot 扣减，扣不动的欠债向后摊（unallocatedDebt）。
+     *
+     * @return list<array{ledger_id: int, type: string, course_class_id: int|null, payment_id: int|null, remaining: int, expires_at: string|null, source_kind: string, cash_amount: float}>
+     */
+    public function remainingCreditLots(Student $student, int $courseId, bool $lockForUpdate = false): array
+    {
+        $query = StudentCreditLedger::query()
+            ->with('payment')
+            ->where('student_id', $student->id)
+            ->where('course_id', $courseId)
+            ->orderBy('id');
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        $lots = [];
+        $unallocatedDebt = 0;
+
+        foreach ($query->get() as $ledger) {
+            $delta = (int) $ledger->lessons_delta;
+
+            if ($delta > 0) {
+                if (! in_array($ledger->type, [
+                    LedgerType::Purchase,
+                    LedgerType::Opening,
+                    LedgerType::Carry,
+                    LedgerType::Adjust,
+                ], true)) {
+                    continue;
+                }
+
+                $remaining = $delta;
+                $allocatedDebt = min($remaining, $unallocatedDebt);
+                $remaining -= $allocatedDebt;
+                $unallocatedDebt -= $allocatedDebt;
+
+                if ($remaining <= 0) {
+                    continue;
+                }
+
+                $payment = $ledger->payment;
+                // 现金来源以「关联已实收缴费单」为准：purchase/carry 正常带 payment_id；
+                // 历史回算 opening 也可能带；普通补录无 payment_id 仍为非现金
+                $isCash = in_array($ledger->type, [
+                    LedgerType::Purchase,
+                    LedgerType::Opening,
+                    LedgerType::Carry,
+                ], true)
+                    && $payment !== null
+                    && $payment->status === PaymentStatus::Paid
+                    && (float) $payment->final_amount > 0
+                    && $payment->payment_method !== PaymentMethod::Carry;
+                $cashAmount = 0.0;
+
+                if ($isCash) {
+                    $purchased = max(1, (int) $payment->lessons_purchased);
+                    $effectiveUnitPrice = Money::divide((float) $payment->final_amount, $purchased);
+                    $cashAmount = Money::min(
+                        Money::multiply($remaining, $effectiveUnitPrice),
+                        (float) $payment->final_amount,
+                    );
+                }
+
+                $lots[] = [
+                    'ledger_id' => (int) $ledger->id,
+                    'type' => $ledger->type->value,
+                    'course_class_id' => $ledger->course_class_id !== null ? (int) $ledger->course_class_id : null,
+                    'payment_id' => $payment !== null ? (int) $payment->id : null,
+                    'remaining' => $remaining,
+                    'expires_at' => $ledger->expires_at?->toDateString(),
+                    'source_kind' => $isCash ? 'cash' : 'noncash',
+                    'cash_amount' => $cashAmount,
+                ];
+
+                continue;
+            }
+
+            if ($delta >= 0) {
+                continue;
+            }
+
+            $need = abs($delta);
+
+            foreach ($lots as $index => $lot) {
+                if ($need <= 0) {
+                    break;
+                }
+
+                $remainingBefore = $lot['remaining'];
+                $take = min($remainingBefore, $need);
+                $keptLessons = $remainingBefore - $take;
+                $lots[$index]['remaining'] = $keptLessons;
+                $lots[$index]['cash_amount'] = $keptLessons > 0 && $lot['source_kind'] === 'cash'
+                    ? Money::round(Money::multiply(
+                        $keptLessons,
+                        Money::divide($lot['cash_amount'], $remainingBefore),
+                    ))
+                    : 0.0;
+                $need -= $take;
+            }
+
+            $unallocatedDebt += $need;
+            $lots = array_values(array_filter($lots, fn (array $lot): bool => $lot['remaining'] > 0));
+        }
+
+        return $lots;
+    }
+
+    /**
+     * 计算本笔缴费的可退课次与金额（三层封顶：lot 剩余 × 实际入账 × 当前正余额）。
+     *
+     * @param  int|null  $availableBalance  逐笔退费时传入剩余可用余额，避免多笔合计超出余额
+     * @return array{purchased: int, credited: int, consumed: int, refundable_lessons: int, unit_price: float, effective_unit_price: float, refund_amount: float, final_amount: float}
+     */
+    public function refundQuote(Payment $payment, ?int $availableBalance = null): array
+    {
+        $purchased = max(0, (int) $payment->lessons_purchased);
+        $unitPrice = Money::round((float) $payment->unit_price);
+        $finalAmount = Money::round((float) $payment->final_amount);
+        $effectiveUnitPrice = $purchased > 0
+            ? Money::divide($finalAmount, $purchased)
+            : 0.0;
+
+        $student = Student::query()->findOrFail((int) $payment->student_id);
+
+        // 实际入账课次以流水为准：历史回算（opening）可能少于缴费单登记数，
+        // 只按登记数算会把未入账的课次也退成现金。
+        $credited = (int) StudentCreditLedger::query()
+            ->where('student_id', $payment->student_id)
+            ->where('course_id', $payment->course_id)
+            ->whereIn('type', [LedgerType::Purchase, LedgerType::Opening, LedgerType::Carry])
+            ->where('payment_id', $payment->id)
+            ->sum('lessons_delta');
+
+        $capacity = $credited > 0 ? min($credited, $purchased) : $purchased;
+
+        // 可退课次直接取该缴费单在本课程剩余的 lot：消耗、转出、冲正、过期都已扣除
+        $remainingLots = 0;
+
+        foreach ($this->remainingCreditLots($student, (int) $payment->course_id) as $lot) {
+            if ($lot['payment_id'] === (int) $payment->id) {
+                $remainingLots += (int) $lot['remaining'];
+            }
+        }
+
+        $refundableLessons = min($remainingLots, $capacity);
+
+        // 兜底：可退课次不应超过该学员在本课程当前实际剩余的正余额
+        $balanceCap = max(0, $this->balanceFor((int) $payment->student_id, (int) $payment->course_id));
+
+        if ($availableBalance !== null) {
+            $balanceCap = min($balanceCap, max(0, $availableBalance));
+        }
+
+        $refundableLessons = min($refundableLessons, $balanceCap);
+        $consumedForPayment = max(0, $capacity - $refundableLessons);
+
+        $refundAmount = Money::min(
+            Money::multiply($refundableLessons, $effectiveUnitPrice),
+            $finalAmount,
+        );
+
+        return [
+            'purchased' => $purchased,
+            'credited' => $capacity,
+            'consumed' => $consumedForPayment,
+            'refundable_lessons' => $refundableLessons,
+            'unit_price' => $unitPrice,
+            'effective_unit_price' => $effectiveUnitPrice,
+            'refund_amount' => $refundAmount,
+            'final_amount' => $finalAmount,
+        ];
+    }
+
+    /**
+     * 退费扣回课次（refund 负向流水；只扣回可退课次与当前正余额的较小值）。
+     */
+    public function reversePurchase(Student $student, Payment $payment, ?int $createdBy = null, ?int $refundableLessons = null): void
+    {
+        $purchased = (int) $payment->lessons_purchased;
+
+        if ($purchased <= 0) {
+            return;
+        }
+
+        $targetReverse = $refundableLessons ?? $purchased;
+
+        DB::transaction(function () use ($student, $payment, $purchased, $createdBy, $targetReverse): void {
+            $lockedCredit = $this->lockCourseCredit($student->id, (int) $payment->course_id);
+            $toReverse = min($targetReverse, max(0, (int) $lockedCredit->lesson_credit));
+
+            if ($toReverse <= 0) {
+                return;
+            }
+
+            // 备注按实际入账课次描述，避免历史回算数据下「已消耗」被高估
+            $credited = (int) StudentCreditLedger::query()
+                ->where('payment_id', $payment->id)
+                ->where('course_id', $payment->course_id)
+                ->whereIn('type', [LedgerType::Purchase, LedgerType::Opening, LedgerType::Carry])
+                ->sum('lessons_delta');
+            $base = $credited > 0 ? min($credited, $purchased) : $purchased;
+
+            $remark = "退费扣回 {$toReverse} 课次";
+
+            if ($toReverse < $base) {
+                $consumed = $base - $toReverse;
+                $remark .= "（本笔入账 {$base}，已消耗约 {$consumed}）";
+            }
+
+            $lockedCredit->update([
+                'lesson_credit' => $lockedCredit->lesson_credit - $toReverse,
+            ]);
+
+            StudentCreditLedger::query()->create([
+                'student_id' => $student->id,
+                'type' => LedgerType::Refund,
+                'lessons_delta' => -$toReverse,
+                'course_class_id' => $payment->course_class_id,
+                'course_id' => $payment->course_id,
+                'payment_id' => $payment->id,
+                'attendance_id' => null,
+                'remark' => $remark,
+                'created_by' => $createdBy,
+            ]);
+        });
+    }
+
+    /**
+     * 结课退费计划：按缴费先后逐笔算出可退现金课次与金额（余额逐笔递减），
+     * 非现金余额单列——它没有对应实收，只能冲正或结转，不能退现金。
+     *
+     * @return array{total_lessons: int, cash_lessons: int, noncash_lessons: int, refund_amount: float, refunds: list<array{payment_id: int, lessons: int, amount: float}>}
+     */
+    public function refundPlan(Student|int $student, int $courseId, ?int $knownBalance = null): array
+    {
+        $studentId = $student instanceof Student ? (int) $student->id : (int) $student;
+        $balance = max(0, $knownBalance ?? $this->balanceFor($studentId, $courseId));
+
+        if ($balance === 0) {
+            return [
+                'total_lessons' => 0,
+                'cash_lessons' => 0,
+                'noncash_lessons' => 0,
+                'refund_amount' => 0.0,
+                'refunds' => [],
+            ];
+        }
+
+        $lots = $this->remainingCreditLots(Student::query()->findOrFail($studentId), $courseId);
+
+        $cashLessons = 0;
+        $noncashLessons = 0;
+        $cashByPayment = [];
+
+        foreach ($lots as $lot) {
+            $remaining = (int) $lot['remaining'];
+
+            if ($remaining <= 0) {
+                continue;
+            }
+
+            if ($lot['source_kind'] === 'cash' && $lot['payment_id'] !== null) {
+                $paymentId = (int) $lot['payment_id'];
+                $cashLessons += $remaining;
+                $cashByPayment[$paymentId] = ($cashByPayment[$paymentId] ?? 0) + $remaining;
+
+                continue;
+            }
+
+            $noncashLessons += $remaining;
+        }
+
+        $refunds = [];
+        $refundAmount = 0.0;
+        $running = $balance;
+
+        if ($cashByPayment !== []) {
+            $payments = Payment::query()
+                ->whereIn('id', array_keys($cashByPayment))
+                ->where('status', PaymentStatus::Paid)
+                ->orderBy('payment_date')
+                ->orderBy('id')
+                ->get();
+
+            foreach ($payments as $paid) {
+                if ($running <= 0) {
+                    break;
+                }
+
+                $lessons = min($cashByPayment[(int) $paid->id], $running);
+
+                $finalAmount = Money::round((float) $paid->final_amount);
+                $unitPrice = (int) $paid->lessons_purchased > 0
+                    ? Money::divide($finalAmount, (int) $paid->lessons_purchased)
+                    : 0.0;
+                $amount = Money::min(Money::multiply($lessons, $unitPrice), $finalAmount);
+
+                $refunds[] = [
+                    'payment_id' => (int) $paid->id,
+                    'lessons' => $lessons,
+                    'amount' => $amount,
+                ];
+                $refundAmount = Money::round($refundAmount + $amount);
+                $running -= $lessons;
+            }
+        }
+
+        return [
+            'total_lessons' => $cashLessons + $noncashLessons,
+            'cash_lessons' => $cashLessons,
+            'noncash_lessons' => $noncashLessons,
+            'refund_amount' => $refundAmount,
+            'refunds' => $refunds,
+        ];
+    }
+
+    /**
+     * 一次缴清/买节预收后请假：结课时可结转余额或退未上课次（§2.7）。
+     *
+     * @return array{leave_after_payment: int, positive_balance: int, carry_lessons: int, cash_lessons: int, noncash_lessons: int, refundable_lessons: int, refund_amount: float, effective_unit_price: float, payment_id: int|null, refunds: list<array{payment_id: int, lessons: int, amount: float}>}
+     */
+    public function prepaidLeaveSettlement(Student $student, CourseClass $courseClass, ?int $knownBalance = null): array
+    {
+        $courseId = (int) $courseClass->course_id;
+        $positiveBalance = max(0, $knownBalance ?? $this->balanceFor($student->id, $courseId));
+
+        $paidPayments = Payment::query()
+            ->where('student_id', $student->id)
+            ->where('course_class_id', $courseClass->id)
+            ->where('status', PaymentStatus::Paid)
+            ->whereIn('billing_mode', ['full', 'lessons'])
+            ->orderBy('payment_date')
+            ->orderBy('id')
+            ->get();
+
+        $leaveAfterPayment = 0;
+
+        if ($paidPayments->isNotEmpty()) {
+            $earliestPaidOn = $paidPayments
+                ->map(fn (Payment $p) => $p->payment_date->toDateString())
+                ->filter()
+                ->min();
+
+            if ($earliestPaidOn !== null) {
+                $looseStart = CarbonImmutable::parse($earliestPaidOn)->subDay();
+                $leaveAfterPayment = (int) AttendanceRecord::query()
+                    ->where('student_id', $student->id)
+                    ->where('course_class_id', $courseClass->id)
+                    ->where('status', AttendanceStatus::Leave->value)
+                    ->where('class_date', '>', $looseStart)
+                    ->count();
+            }
+        }
+
+        $latestPaid = $paidPayments->last();
+        $effectiveUnitPrice = $latestPaid !== null && (int) $latestPaid->lessons_purchased > 0
+            ? Money::divide(Money::round((float) $latestPaid->final_amount), (int) $latestPaid->lessons_purchased)
+            : 0.0;
+
+        $plan = $this->refundPlan($student, $courseId, $positiveBalance);
+
+        return [
+            'leave_after_payment' => $leaveAfterPayment,
+            'positive_balance' => $positiveBalance,
+            'carry_lessons' => $positiveBalance,
+            'cash_lessons' => $plan['cash_lessons'],
+            'noncash_lessons' => $plan['noncash_lessons'],
+            'refundable_lessons' => $plan['cash_lessons'],
+            'refund_amount' => $plan['refund_amount'],
+            'effective_unit_price' => $effectiveUnitPrice,
+            'payment_id' => $plan['refunds'][0]['payment_id'] ?? null,
+            'refunds' => $plan['refunds'],
+        ];
+    }
+
+    /**
+     * 结课选「结转」：余额不动，记一笔零值结转流水便于对账（§2.7；不破坏 sum(delta)=余额）。
+     */
+    public function recordPrepaidLeaveCarry(Student $student, CourseClass $courseClass, int $carryLessons, ?int $createdBy = null): ?StudentCreditLedger
+    {
+        if ($carryLessons <= 0) {
+            return null;
+        }
+
+        return $this->applyDelta($student, LedgerType::Carry, 0, (int) $courseClass->course_id, [
+            'courseClassId' => (int) $courseClass->id,
+            'remark' => "预收请假结转，保留余额 {$carryLessons} 节至下期",
+            'createdBy' => $createdBy,
+            'allowNegative' => true,
+        ]);
+    }
+
+    /**
+     * 结课余额冲正作废（refund/adjust 负向；非现金余额不出凭证只能冲正）。
+     */
+    public function recordFinishReduction(
+        Student $student,
+        CourseClass $courseClass,
+        int $lessons,
+        LedgerType $type,
+        ?int $paymentId,
+        ?int $sourceLedgerId,
+        ?int $actorId,
+        string $remark,
+    ): StudentCreditLedger {
+        if ($lessons <= 0 || ! in_array($type, [LedgerType::Refund, LedgerType::Adjust], true)) {
+            throw new \InvalidArgumentException('结课余额冲正参数无效');
+        }
+
+        return $this->applyDelta($student, $type, -$lessons, (int) $courseClass->course_id, [
+            'courseClassId' => (int) $courseClass->id,
+            'paymentId' => $paymentId,
+            'remark' => $remark,
+            'createdBy' => $actorId,
+            'sourceLedgerId' => $sourceLedgerId,
+        ]);
+    }
+
+    /**
+     * 余额变化后同步本班报名缴费状态（负→欠费；非负且曾欠费/待缴→按余额）。
+     * 月缴生先上课后结算：负余额不把报名改成 overdue，逾期看月缴行。
+     */
+    public function syncEnrollmentPaymentStatusAfterBalanceChange(
+        Student $student,
+        int $courseClassId,
+        int $courseId,
+        ?InstallmentService $installments = null,
+    ): void {
+        if ($installments !== null && $installments->hasOpenPlan((int) $student->id, $courseClassId)) {
+            return;
+        }
+
+        $credit = $this->balanceFor($student->id, $courseId);
+
+        if ($credit < 0) {
+            Enrollment::query()
+                ->where('student_id', $student->id)
+                ->where('course_class_id', $courseClassId)
+                ->where('status', EnrollmentStatus::Active)
+                ->whereIn('payment_status', ['trial', 'pending_payment', 'paid', 'overdue'])
+                ->update([
+                    'payment_status' => EnrollmentPaymentStatus::Overdue->value,
+                    'due_date' => null,
+                ]);
+
+            return;
+        }
+
+        Enrollment::query()
+            ->where('student_id', $student->id)
+            ->where('course_class_id', $courseClassId)
+            ->where('status', EnrollmentStatus::Active)
+            ->where('payment_status', 'overdue')
+            ->update([
+                'payment_status' => $credit === 0
+                    ? EnrollmentPaymentStatus::PendingPayment->value
+                    : EnrollmentPaymentStatus::Paid->value,
+                'due_date' => null,
+            ]);
+
+        if ($credit === 0) {
+            Enrollment::query()
+                ->where('student_id', $student->id)
+                ->where('course_class_id', $courseClassId)
+                ->where('status', EnrollmentStatus::Active)
+                ->where('payment_status', 'paid')
+                ->update([
+                    'payment_status' => EnrollmentPaymentStatus::PendingPayment->value,
+                    'due_date' => null,
+                ]);
+        }
     }
 
     /**

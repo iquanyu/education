@@ -142,3 +142,14 @@ export interface PickerOption {
     value: string;
     label: string;
 }
+
+export interface PaymentRefundQuote {
+    purchased: number;
+    credited: number;
+    consumed: number;
+    refundable_lessons: number;
+    unit_price: number;
+    effective_unit_price: number;
+    refund_amount: number;
+    final_amount: number;
+}

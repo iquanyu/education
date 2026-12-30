@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import RefundDialog from '@/components/billing/RefundDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import type { BreadcrumbItem, PaymentDetail } from '@/types';
+import type {
+    BreadcrumbItem,
+    PaymentDetail,
+    PaymentRefundQuote,
+} from '@/types';
 
-defineProps<{
+const props = defineProps<{
     payment: PaymentDetail;
+    canRefund?: boolean;
+    refundQuote?: PaymentRefundQuote | null;
 }>();
 
 defineOptions({
@@ -17,6 +25,35 @@ defineOptions({
         ] satisfies BreadcrumbItem[],
     },
 });
+
+const refundOpen = ref(false);
+
+const refundTarget = computed(() => ({
+    id: props.payment.id,
+    studentName: props.payment.student.name,
+    refundableLessons: props.refundQuote?.refundable_lessons ?? 0,
+    consumedLessons: props.refundQuote?.consumed ?? 0,
+    refundAmount: props.refundQuote?.refund_amount ?? 0,
+}));
+
+const submitRefund = (payload: {
+    remark: string;
+    removeFromClass: boolean;
+}) => {
+    router.post(
+        `/admin/billing/payments/${props.payment.id}/refund`,
+        {
+            remark: payload.remark || null,
+            remove_from_class: payload.removeFromClass,
+        },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                refundOpen.value = false;
+            },
+        },
+    );
+};
 </script>
 
 <template>
@@ -37,11 +74,20 @@ defineOptions({
                     {{ payment.status_label }}
                 </span>
             </h1>
-            <Link href="/admin/billing/payments">
-                <Button variant="outline" class="gap-1">
-                    <ArrowLeft class="size-4" /> 返回列表
+            <div class="flex items-center gap-2">
+                <Button
+                    v-if="canRefund"
+                    variant="destructive"
+                    @click="refundOpen = true"
+                >
+                    退费
                 </Button>
-            </Link>
+                <Link href="/admin/billing/payments">
+                    <Button variant="outline" class="gap-1">
+                        <ArrowLeft class="size-4" /> 返回列表
+                    </Button>
+                </Link>
+            </div>
         </div>
 
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -171,5 +217,10 @@ defineOptions({
                 </CardContent>
             </Card>
         </div>
+        <RefundDialog
+            v-model:open="refundOpen"
+            :payment="refundTarget"
+            @submit="submitRefund"
+        />
     </div>
 </template>

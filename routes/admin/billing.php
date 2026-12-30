@@ -19,6 +19,12 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
         ->name('admin.billing.payments.store');
     Route::get('/billing/payments/{payment}', [PaymentController::class, 'show'])
         ->name('admin.billing.payments.show');
+    Route::post('/billing/payments/{payment}/refund', [PaymentController::class, 'refund'])
+        ->middleware('throttle:payments-write')
+        ->name('admin.billing.payments.refund');
+    Route::post('/billing/students/{student}/settle/{courseClass}', [PaymentController::class, 'settleStudent'])
+        ->middleware('throttle:payments-write')
+        ->name('admin.billing.students.settle');
 
     Route::post('/billing/students/{student}/opening-credit', [OpeningCreditController::class, 'store'])
         ->middleware('throttle:payments-write')
