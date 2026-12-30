@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Scheduling;
 
 use App\Domain\Access\Services\DtoRedactor;
 use App\Domain\Attendance\Query\StatisticsQuery;
+use App\Domain\Billing\Query\PaymentQuery;
 use App\Domain\Catalog\Query\CourseQuery;
 use App\Domain\Directory\Models\Classroom;
 use App\Domain\Enrollment\Query\RosterQuery;
@@ -30,6 +31,7 @@ class CourseClassController extends Controller
         protected SuspendClass $suspendClass,
         protected ResumeClass $resumeClass,
         protected StatisticsQuery $attendanceQuery,
+        protected PaymentQuery $paymentQuery,
     ) {}
 
     public function index(Request $request): Response
@@ -70,6 +72,7 @@ class CourseClassController extends Controller
                 ->whereKeyNot($class->teacher_id ?? 0)
                 ->orderBy('name')->get(['id', 'name'])
                 ->map(fn ($t) => ['value' => $t->id, 'label' => $t->name])->values()->all(),
+            'classPayments' => $this->paymentQuery->forClass($class),
         ]);
     }
 

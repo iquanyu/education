@@ -5,6 +5,7 @@ import {
     Building2,
     CalendarCheck,
     CalendarDays,
+    CreditCard,
     DoorOpen,
     LayoutGrid,
     MapPin,
@@ -90,6 +91,11 @@ const mainNavItems = computed<NavItem[]>(() => [
     },
     ...(canManageOperations.value
         ? [
+              {
+                  title: '缴费记录',
+                  href: '/admin/billing/payments',
+                  icon: CreditCard,
+              },
               {
                   title: '教师管理',
                   href: '/admin/teachers',

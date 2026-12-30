@@ -22,6 +22,7 @@ import {
 import { computed, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import AttendanceTab from '@/components/attendance/AttendanceTab.vue';
+import PaymentsTab from '@/components/billing/PaymentsTab.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import AlertError from '@/components/AlertError.vue';
 import { Badge } from '@/components/ui/badge';
@@ -56,6 +57,7 @@ import type { BreadcrumbItem } from '@/types';
 
 interface ClassDetail {
     id: number;
+    courseId: number;
     courseName: string;
     name: string;
     teacherName: string | null;
@@ -132,6 +134,7 @@ const props = defineProps<{
     attendanceMatrix: AttendanceMatrix;
     substitutions: SubstitutionEntry[];
     substituteTeachers: { value: number; label: string }[];
+    classPayments: import('@/types').PaymentListEntry[];
 }>();
 
 const page = usePage();
@@ -723,6 +726,15 @@ const submitSubstitution = () => {
             :dates="attendanceMatrix.dates"
             :suspended-dates="attendanceMatrix.suspendedDates"
             :students="attendanceMatrix.students"
+        />
+
+        <!-- 缴费记录 -->
+        <PaymentsTab
+            :class-id="courseClass.id"
+            :course-id="courseClass.courseId"
+            :course-name="courseClass.courseName"
+            :payments="classPayments"
+            :can-manage-operations="canManageOperations"
         />
 
         <!-- 代课记录 -->

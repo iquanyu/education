@@ -1,0 +1,338 @@
+<?php
+
+namespace App\Http\Controllers\Admin\Billing;
+
+use App\Domain\Billing\Data\BillingMode;
+use App\Domain\Billing\Data\PaymentMethod;
+use App\Domain\Billing\Models\Payment;
+use App\Domain\Billing\Query\PaymentQuery;
+use App\Domain\Billing\Services\CreditLedgerService;
+use App\Domain\Billing\Services\DiscountService;
+use App\Domain\Billing\Services\PaymentService;
+use App\Domain\Billing\Services\QuotingService;
+use App\Domain\Scheduling\Models\CourseClass;
+use App\Domain\Student\Models\Student;
+use App\Http\Controllers\Controller;
+use App\Support\Money;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * 缴费单：创建（三步向导）、报价、可用优惠。
+ */
+class PaymentController extends Controller
+{
+    public function __construct(
+        protected PaymentService $payments,
+        protected QuotingService $quotes,
+        protected DiscountService $discounts,
+        protected PaymentQuery $paymentQuery,
+        protected CreditLedgerService $credits,
+    ) {}
+
+    /**
+     * 报价（缴费页实时预览：full 走 anchorQuote，lessons 直收 N 节）。
+     */
+    public function quote(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'student_id' => ['required', 'integer', 'exists:students,id'],
+            'course_class_id' => ['required', 'integer', 'exists:course_classes,id'],
+            'billing_mode' => ['nullable', 'in:full,lessons'],
+            'unit_price' => ['nullable', 'numeric', 'min:0'],
+            'payment_date' => ['nullable', 'date'],
+        ]);
+
+        $student = Student::query()->findOrFail((int) $validated['student_id']);
+        $courseClass = CourseClass::with('course:id,lesson_price,total_lessons,status')
+            ->findOrFail((int) $validated['course_class_id']);
+
+        $this->authorize('view', $courseClass);
+
+        $unitPrice = isset($validated['unit_price'])
+            ? (float) $validated['unit_price']
+            : (float) ($courseClass->course->lesson_price ?? 0);
+
+        if (($validated['billing_mode'] ?? 'full') === 'lessons') {
+            $requested = max(1, (int) $request->query('package_lessons', '1'));
+            $original = Money::multiply($requested, $unitPrice);
+
+            return response()->json([
+                'billing_mode' => 'lessons',
+                'billable_lessons' => $requested,
+                'lessons_credited' => 0,
+                'original_amount' => $original,
+                'unit_price' => $unitPrice,
+            ]);
+        }
+
+        $anchor = $this->quotes->anchorQuote(
+            $student,
+            $courseClass,
+            $validated['payment_date'] ?? today()->toDateString(),
+            $unitPrice,
+            (bool) $request->query('use_lesson_credit', '1'),
+        );
+
+        return response()->json([
+            'billing_mode' => 'full',
+            ...collect($anchor)->only([
+                'past_attended', 'leave_before', 'unmarked_past', 'future_sched',
+                'gross_lessons', 'credit_pos', 'already_covered',
+                'billable_lessons', 'lessons_credited',
+                'package_lessons', 'package_cap',
+                'list_amount', 'original_amount', 'unit_price',
+                'enrolled_at',
+            ])->all(),
+        ]);
+    }
+
+    /**
+     * 可用优惠（公共规则试算 + 学员个人优惠）。
+     */
+    public function discounts(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'student_id' => ['required', 'integer', 'exists:students,id'],
+            'course_class_id' => ['required', 'integer', 'exists:course_classes,id'],
+            'amount' => ['required', 'numeric', 'min:0'],
+            'list_amount' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $courseClass = CourseClass::query()->with('course:id,total_lessons,lesson_price')
+            ->findOrFail((int) $validated['course_class_id']);
+        $this->authorize('view', $courseClass);
+
+        $original = (float) $validated['amount'];
+        $list = isset($validated['list_amount']) ? (float) $validated['list_amount'] : null;
+
+        $discounts = $this->discounts->applicableDiscounts($original, $courseClass, $list);
+
+        $studentDiscount = $this->discounts->findActiveStudentDiscount(
+            (int) $validated['student_id'],
+            (int) $validated['course_class_id'],
+        );
+
+        $studentDiscountInfo = $studentDiscount !== null
+            ? $this->discounts->calculateFromStudentDiscount($original, $studentDiscount, $list)
+            : null;
+
+        return response()->json([
+            'discounts' => $discounts,
+            'student_discount' => $studentDiscountInfo,
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $validated = $request->validate(PaymentService::createRules());
+
+        $courseClass = CourseClass::query()->findOrFail((int) $validated['course_class_id']);
+        $this->authorize('view', $courseClass);
+
+        if (! $request->user()->canManageOperations()) {
+            abort(403, '缴费操作仅限管理员与教务');
+        }
+
+        $useLessonCredit = (bool) $request->boolean('use_lesson_credit', true);
+        $overrideAmount = (bool) $request->boolean('override_amount', false);
+
+        $this->payments->createPaidPayment($validated, $useLessonCredit, $overrideAmount, $request->user());
+
+        return back()->with('toast', ['type' => 'success', 'message' => '缴费成功']);
+    }
+
+    /**
+     * 缴费单列表（老仓 index 移植：状态/方式/日期段/学员关键字筛选）。
+     */
+    public function index(Request $request): Response
+    {
+        $this->authorize('viewAny', Payment::class);
+
+        return Inertia::render('billing/Payments/Index', [
+            'payments' => $this->paymentQuery->paginate($request),
+            'filters' => $request->only(['status', 'payment_method', 'date_from', 'date_to', 'keyword', 'course_class_id']),
+            'statusOptions' => $this->paymentQuery->statusOptions(),
+            'methodOptions' => $this->paymentQuery->methodOptions(),
+        ]);
+    }
+
+    /**
+     * 缴费三步向导入口（老仓 create 移植；月缴模式随切片 4 加入）。
+     */
+    public function create(Request $request): Response
+    {
+        $this->authorize('viewAny', Payment::class);
+
+        $student = $request->filled('student_id')
+            ? Student::query()->find((int) $request->input('student_id'))
+            : null;
+
+        $courseClass = $request->filled('course_class_id')
+            ? CourseClass::with('course:id,name,lesson_price,total_lessons')->find((int) $request->input('course_class_id'))
+            : null;
+
+        $defaultUnitPrice = (float) ($courseClass?->course->lesson_price ?? 0);
+        $packageCap = (int) ($courseClass?->course->total_lessons ?? 0);
+        $lessonCredit = 0;
+        $defaultPackage = 0;
+
+        // 首选轨道（老仓 BillingCreatePreference 口径）：结转补录不切换默认轨道
+        $requestedMode = (string) $request->input('billing_mode', '');
+        $preferredBillingMode = in_array($requestedMode, ['full', 'lessons'], true)
+            ? $requestedMode
+            : BillingMode::Full->value;
+        $lastPaidMode = null;
+        $lastLessonsPurchased = 0;
+
+        if ($student !== null && $courseClass !== null) {
+            $lessonCredit = $this->credits->balanceFor($student->id, (int) $courseClass->course_id);
+
+            $lastPaid = Payment::query()
+                ->where('student_id', $student->id)
+                ->where('course_class_id', $courseClass->id)
+                ->where('status', 'paid')
+                ->where('payment_method', '!=', 'carry')
+                ->orderByDesc('payment_date')
+                ->orderByDesc('id')
+                ->first(['billing_mode', 'lessons_purchased']);
+            $lastPaidMode = $lastPaid?->billing_mode?->value;
+            $lastLessonsPurchased = (int) ($lastPaid->lessons_purchased ?? 0);
+
+            if (! in_array($requestedMode, ['full', 'lessons'], true)) {
+                $preferredBillingMode = $lastPaidMode === BillingMode::Lessons->value
+                    ? BillingMode::Lessons->value
+                    : BillingMode::Full->value;
+            }
+        }
+
+        if ($preferredBillingMode === BillingMode::Lessons->value) {
+            $defaultPackage = ($lastPaidMode === BillingMode::Lessons->value && $lastLessonsPurchased > 0)
+                ? $lastLessonsPurchased
+                : ($courseClass !== null && $courseClass->course->total_lessons > 0
+                    ? (int) $courseClass->course->total_lessons
+                    : 10);
+
+            $quote = [
+                'billing_mode' => BillingMode::Lessons->value,
+                'past_attended' => 0,
+                'leave_before' => 0,
+                'unmarked_past' => 0,
+                'future_sched' => $defaultPackage,
+                'already_covered' => 0,
+                'credit_pos' => 0,
+                'gross_lessons' => $defaultPackage,
+                'billable_lessons' => $defaultPackage,
+                'lessons_credited' => 0,
+                'package_lessons' => $defaultPackage,
+                'package_cap' => $packageCap,
+                'list_amount' => Money::multiply($defaultPackage, $defaultUnitPrice),
+                'original_amount' => Money::multiply($defaultPackage, $defaultUnitPrice),
+                'unit_price' => $defaultUnitPrice,
+                'enrolled_at' => null,
+            ];
+        } elseif ($student !== null && $courseClass !== null) {
+            $quote = $this->quotes->anchorQuote($student, $courseClass, today()->toDateString(), $defaultUnitPrice);
+            $defaultPackage = (int) $quote['billable_lessons'];
+        } else {
+            // 未选齐学员+班级：空骨架，前端选齐后调 quote API
+            $quote = [
+                'past_attended' => 0,
+                'leave_before' => 0,
+                'unmarked_past' => 0,
+                'future_sched' => 0,
+                'already_covered' => 0,
+                'credit_pos' => 0,
+                'gross_lessons' => 0,
+                'billable_lessons' => 0,
+                'lessons_credited' => 0,
+                'package_lessons' => 0,
+                'package_cap' => $packageCap,
+                'list_amount' => Money::multiply($packageCap, $defaultUnitPrice),
+                'original_amount' => 0.0,
+                'unit_price' => $defaultUnitPrice,
+                'enrolled_at' => null,
+            ];
+        }
+
+        $studentDiscount = null;
+
+        if ($student !== null && $courseClass !== null) {
+            $activePersonal = $this->discounts->findActiveStudentDiscount($student->id, $courseClass->id);
+
+            if ($activePersonal !== null) {
+                $computed = $this->discounts->calculateFromStudentDiscount(
+                    (float) $quote['original_amount'],
+                    $activePersonal,
+                    (float) $quote['list_amount'],
+                );
+                $studentDiscount = [
+                    'id' => $activePersonal->id,
+                    'discount_type' => $activePersonal->discount_type,
+                    'discount_value' => (float) $activePersonal->discount_value,
+                    'discount_note' => $activePersonal->discount_note,
+                    'discount_amount' => (float) $computed['discount_amount'],
+                    'final_amount' => (float) $computed['final_amount'],
+                ];
+            }
+        }
+
+        return Inertia::render('billing/Payments/Create', [
+            'student' => $student !== null ? [
+                'id' => $student->id,
+                'name' => $student->name,
+                'lesson_credit' => $lessonCredit,
+            ] : null,
+            'courseClass' => $courseClass !== null && $courseClass->course !== null ? [
+                'id' => $courseClass->id,
+                'name' => $courseClass->name,
+                'start_time' => $courseClass->start_time,
+                'end_time' => $courseClass->end_time,
+                'course' => [
+                    'id' => $courseClass->course->id,
+                    'name' => $courseClass->course->name,
+                    'lesson_price' => $defaultUnitPrice,
+                    'total_lessons' => (int) $courseClass->course->total_lessons,
+                ],
+            ] : null,
+            'quote' => $quote,
+            'defaultPackageLessons' => $defaultPackage,
+            'defaultUnitPrice' => $defaultUnitPrice,
+            'studentDiscount' => $studentDiscount,
+            'students' => Student::query()->orderBy('name')->get(['id', 'name']),
+            'courseClasses' => CourseClass::query()
+                ->with('course:id,name')
+                ->orderBy('name')
+                ->get()
+                ->map(fn (CourseClass $class) => [
+                    'id' => $class->id,
+                    'name' => $class->course !== null ? $class->course->name.' - '.$class->name : $class->name,
+                ])
+                ->values()
+                ->all(),
+            'methodOptions' => collect(PaymentMethod::receivable())
+                ->map(fn (PaymentMethod $method) => [
+                    'value' => $method->value,
+                    'label' => $method->label(),
+                ])
+                ->values()
+                ->all(),
+            'preferredBillingMode' => $preferredBillingMode,
+        ]);
+    }
+
+    /**
+     * 缴费单详情（退费操作随切片 5 加入）。
+     */
+    public function show(Payment $payment): Response
+    {
+        $this->authorize('viewAny', Payment::class);
+
+        return Inertia::render('billing/Payments/Show', [
+            'payment' => $this->paymentQuery->detail($payment),
+        ]);
+    }
+}
