@@ -5,10 +5,10 @@ namespace App\Domain\Attendance\Models;
 use App\Domain\Attendance\Data\MakeupStatus;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Carbon;
 
 /**
  * 补课安排（矩阵实体 11：只能同日跨班、同课程）。
@@ -19,9 +19,9 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $student_id
  * @property int $original_class_id
- * @property Carbon $original_date
+ * @property CarbonInterface $original_date
  * @property int $makeup_class_id
- * @property Carbon $makeup_date
+ * @property CarbonInterface $makeup_date
  * @property MakeupStatus $status
  */
 class MakeupClass extends Model
@@ -80,11 +80,13 @@ class MakeupClass extends Model
      * @param  Builder<MakeupClass>  $query
      * @return Builder<MakeupClass>
      */
-    public function scopeOnOriginalDate(Builder $query, Carbon $date): Builder
+    public function scopeOnOriginalDate(Builder $query, CarbonInterface $date): Builder
     {
+        $start = $date->toImmutable()->startOfDay();
+
         return $query
-            ->where('original_date', '>=', $date->copy()->startOfDay())
-            ->where('original_date', '<', $date->copy()->addDay()->startOfDay());
+            ->where('original_date', '>=', $start)
+            ->where('original_date', '<', $start->addDay());
     }
 
     /**
@@ -93,10 +95,12 @@ class MakeupClass extends Model
      * @param  Builder<MakeupClass>  $query
      * @return Builder<MakeupClass>
      */
-    public function scopeOnMakeupDate(Builder $query, Carbon $date): Builder
+    public function scopeOnMakeupDate(Builder $query, CarbonInterface $date): Builder
     {
+        $start = $date->toImmutable()->startOfDay();
+
         return $query
-            ->where('makeup_date', '>=', $date->copy()->startOfDay())
-            ->where('makeup_date', '<', $date->copy()->addDay()->startOfDay());
+            ->where('makeup_date', '>=', $start)
+            ->where('makeup_date', '<', $start->addDay());
     }
 }

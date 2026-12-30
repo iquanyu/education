@@ -5,6 +5,7 @@ import {
     CheckCheck,
     ChevronDown,
     CircleAlert,
+    Undo2,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
@@ -26,6 +27,8 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import type { BreadcrumbItem } from '@/types';
+import MakeupDialog from '@/components/attendance/MakeupDialog.vue';
+import MakeupPanel from '@/components/attendance/MakeupPanel.vue';
 import StudentRow from '@/components/attendance/StudentRow.vue';
 
 interface ClassHeader {
@@ -54,6 +57,19 @@ interface RollCallStudent {
     }[];
 }
 
+interface MakeupHint {
+    studentId: number;
+    studentName: string;
+    targetClassName: string | null;
+    makeupId: number;
+}
+
+interface VisitorHint {
+    studentId: number;
+    studentName: string;
+    sourceClassName: string | null;
+}
+
 interface RollCallForm {
     classId: number;
     className: string;
@@ -62,6 +78,11 @@ interface RollCallForm {
     backfillDays: number;
     earliestAllowedDate: string;
     students: RollCallStudent[];
+    makeupHints: {
+        pending: MakeupHint[];
+        completed: MakeupHint[];
+        visitors: VisitorHint[];
+    };
 }
 
 const props = defineProps<{
@@ -127,6 +148,13 @@ const setAll = (status: 'present' | 'leave') => {
             remark: draft.value[s.studentId]?.remark ?? '',
         };
     }
+};
+
+// ---- 安排补课（leave 学员）----
+const makeupFor = ref<RollCallStudent | null>(null);
+
+const openMakeup = (student: RollCallStudent) => {
+    makeupFor.value = student;
 };
 
 const submitting = ref(false);
@@ -269,6 +297,8 @@ window.addEventListener('beforeunload', (e) => {
                                 :student="s"
                                 :draft="draft[s.studentId]!"
                                 :can-record="canRecord"
+                                :show-makeup="canRecord"
+                                @arrange-makeup="openMakeup(s)"
                             />
                         </div>
                     </div>
@@ -280,6 +310,7 @@ window.addEventListener('beforeunload', (e) => {
                                     <TableHead>学员</TableHead>
                                     <TableHead class="w-36">状态</TableHead>
                                     <TableHead>备注</TableHead>
+                                    <TableHead class="w-24" />
                                     <TableHead class="w-10">
                                         <ChevronDown
                                             class="size-3.5 text-muted-foreground"
@@ -294,7 +325,9 @@ window.addEventListener('beforeunload', (e) => {
                                     :student="s"
                                     :draft="draft[s.studentId]!"
                                     :can-record="canRecord"
+                                    :show-makeup="canRecord"
                                     table-mode
+                                    @arrange-makeup="openMakeup(s)"
                                 />
                             </TableBody>
                         </Table>
@@ -323,5 +356,24 @@ window.addEventListener('beforeunload', (e) => {
                 </template>
             </CardContent>
         </Card>
+
+        <!-- 补课提示与操作（待完成/已补回/访客） -->
+        <MakeupPanel
+            :pending="form.makeupHints.pending"
+            :completed="form.makeupHints.completed"
+            :visitors="form.makeupHints.visitors"
+            :can-record="canRecord"
+        />
     </div>
+
+    <!-- 安排补课对话框（请假学员） -->
+    <MakeupDialog
+        :open="makeupFor !== null"
+        :class-id="courseClass.id"
+        :class-name="courseClass.name"
+        :student-id="makeupFor?.studentId ?? 0"
+        :student-name="makeupFor?.studentName ?? ''"
+        :date="form.selectedDate ?? ''"
+        @update:open="makeupFor = $event ? makeupFor : null"
+    />
 </template>

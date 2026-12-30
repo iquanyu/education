@@ -6,10 +6,10 @@ use App\Domain\Attendance\Data\AttendanceStatus;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Carbon;
 
 /**
  * 考勤状态变更历史（from_status 为空 = 首次录入）。
@@ -18,12 +18,12 @@ use Illuminate\Support\Carbon;
  * @property int $attendance_record_id
  * @property int $student_id
  * @property int $course_class_id
- * @property Carbon $class_date
+ * @property CarbonInterface $class_date
  * @property AttendanceStatus|null $from_status
  * @property AttendanceStatus $to_status
  * @property string|null $remark
  * @property int|null $changed_by
- * @property Carbon|null $created_at
+ * @property CarbonInterface|null $created_at
  */
 class AttendanceRecordHistory extends Model
 {
@@ -96,10 +96,12 @@ class AttendanceRecordHistory extends Model
      * @param  Builder<AttendanceRecordHistory>  $query
      * @return Builder<AttendanceRecordHistory>
      */
-    public function scopeOnDate(Builder $query, Carbon $date): Builder
+    public function scopeOnDate(Builder $query, CarbonInterface $date): Builder
     {
+        $start = $date->toImmutable()->startOfDay();
+
         return $query
-            ->where('class_date', '>=', $date->copy()->startOfDay())
-            ->where('class_date', '<', $date->copy()->addDay()->startOfDay());
+            ->where('class_date', '>=', $start)
+            ->where('class_date', '<', $start->addDay());
     }
 }

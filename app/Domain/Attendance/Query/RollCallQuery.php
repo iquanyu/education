@@ -10,12 +10,13 @@ use App\Domain\Scheduling\Models\CourseClass;
 use Illuminate\Support\Carbon;
 
 /**
- * 点名页读侧（老仓 buildCreateFormData 移植，补课提示随切片 3 接入）。
+ * 点名页读侧（老仓 buildCreateFormData 移植）。
  */
 class RollCallQuery
 {
     public function __construct(
         protected AttendanceRosterQuery $roster,
+        protected MakeupTargetQuery $makeups,
     ) {}
 
     /**
@@ -40,9 +41,11 @@ class RollCallQuery
             : ($availableDates[count($availableDates) - 1] ?? null);
 
         $students = [];
+        $makeupHints = ['pending' => [], 'completed' => [], 'visitors' => []];
 
         if ($selected !== null) {
             $students = $this->studentsForDate($class, Carbon::parse($selected));
+            $makeupHints = $this->makeups->hintsForClassDate($class, $selected);
         }
 
         return [
@@ -53,6 +56,7 @@ class RollCallQuery
             'backfillDays' => $backfillDays,
             'earliestAllowedDate' => $earliest->toDateString(),
             'students' => $students,
+            'makeupHints' => $makeupHints,
         ];
     }
 

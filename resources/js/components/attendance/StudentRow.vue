@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ChevronDown } from '@lucide/vue';
+import { ChevronDown, Undo2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
     Select,
@@ -33,10 +34,15 @@ const props = withDefaults(
         student: Student;
         draft: { status: string; remark: string };
         canRecord: boolean;
+        showMakeup?: boolean;
         tableMode?: boolean;
     }>(),
-    { tableMode: false },
+    { showMakeup: false, tableMode: false },
 );
+
+const emit = defineEmits<{
+    (e: 'arrange-makeup'): void;
+}>();
 
 const statusOptions = [
     { value: 'present', label: '出勤' },
@@ -93,18 +99,29 @@ const toggleHistory = () => {
             class="mt-2"
             placeholder="备注（可空）"
         />
-        <button
-            v-if="student.histories.length > 0"
-            class="mt-2 flex items-center gap-1 text-xs text-muted-foreground"
-            type="button"
-            @click="toggleHistory"
-        >
-            <ChevronDown
-                class="size-3.5 transition-transform"
-                :class="showHistory ? 'rotate-180' : ''"
-            />
-            状态历史（{{ student.histories.length }}）
-        </button>
+        <div class="mt-2 flex items-center justify-between">
+            <button
+                v-if="student.histories.length > 0"
+                class="flex items-center gap-1 text-xs text-muted-foreground"
+                type="button"
+                @click="toggleHistory"
+            >
+                <ChevronDown
+                    class="size-3.5 transition-transform"
+                    :class="showHistory ? 'rotate-180' : ''"
+                />
+                状态历史（{{ student.histories.length }}）
+            </button>
+            <Button
+                v-if="showMakeup && draft.status === 'leave'"
+                variant="ghost"
+                size="sm"
+                class="h-7 gap-1 px-2 text-xs"
+                @click="emit('arrange-makeup')"
+            >
+                <Undo2 class="size-3.5" /> 安排补课
+            </Button>
+        </div>
         <div
             v-if="showHistory"
             class="mt-2 space-y-1 border-l-2 pl-3 text-xs text-muted-foreground"
@@ -160,14 +177,26 @@ const toggleHistory = () => {
                     placeholder="备注（可空）"
                 />
             </TableCell>
-            <TableCell class="text-xs text-muted-foreground">
-                <template v-if="student.existing">已登记</template>
-                <template v-else>—</template>
+            <TableCell>
+                <span class="text-xs text-muted-foreground">
+                    <template v-if="student.existing">已登记</template>
+                    <template v-else>—</template>
+                </span>
+                <Button
+                    v-if="showMakeup && draft.status === 'leave'"
+                    variant="ghost"
+                    size="sm"
+                    class="ml-2 h-7 gap-1 px-2 text-xs"
+                    @click="emit('arrange-makeup')"
+                >
+                    <Undo2 class="size-3.5" /> 补课
+                </Button>
             </TableCell>
+            <TableCell class="text-xs text-muted-foreground" />
         </TableRow>
         <TableRow v-if="showHistory">
             <TableCell
-                colspan="4"
+                colspan="5"
                 class="bg-muted/20 text-xs text-muted-foreground"
             >
                 <p v-for="(h, i) in student.histories" :key="i">

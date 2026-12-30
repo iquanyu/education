@@ -5,11 +5,11 @@ namespace App\Domain\Attendance\Models;
 use App\Domain\Attendance\Data\AttendanceStatus;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Carbon;
 
 /**
  * 考勤记录（矩阵实体 10：出勤事实采集，改动走 histories 留痕）。
@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $student_id
  * @property int $course_class_id
- * @property Carbon $class_date
+ * @property CarbonInterface $class_date
  * @property AttendanceStatus $status
  * @property string|null $check_in_time
  * @property string|null $remark
@@ -78,10 +78,14 @@ class AttendanceRecord extends Model
      * @param  Builder<AttendanceRecord>  $query
      * @return Builder<AttendanceRecord>
      */
-    public function scopeOnDate(Builder $query, Carbon $date): Builder
+    public function scopeOnDate(Builder $query, CarbonInterface $date): Builder
     {
+        // toImmutable 生成独立实例：可变 Carbon 的 startOfDay/addDay 是原地修改，
+        // 两个边界若共享同一对象会被第二次修改污染（老仓半开区间的隐形坑）
+        $start = $date->toImmutable()->startOfDay();
+
         return $query
-            ->where('class_date', '>=', $date->copy()->startOfDay())
-            ->where('class_date', '<', $date->copy()->addDay()->startOfDay());
+            ->where('class_date', '>=', $start)
+            ->where('class_date', '<', $start->addDay());
     }
 }
