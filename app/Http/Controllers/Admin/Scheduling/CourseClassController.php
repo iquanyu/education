@@ -65,6 +65,11 @@ class CourseClassController extends Controller
             'transferTargets' => $this->query->transferTargets($class->id),
             'suspensions' => $this->query->suspensions($class),
             'attendanceMatrix' => $this->attendanceQuery->matrixForClass($class),
+            'substitutions' => $this->query->substitutions($class),
+            'substituteTeachers' => Teacher::query()->where('status', 'active')
+                ->whereKeyNot($class->teacher_id ?? 0)
+                ->orderBy('name')->get(['id', 'name'])
+                ->map(fn ($t) => ['value' => $t->id, 'label' => $t->name])->values()->all(),
         ]);
     }
 

@@ -3,6 +3,7 @@
 namespace App\Domain\Scheduling\Query;
 
 use App\Domain\Scheduling\Data\ClassStatus;
+use App\Domain\Scheduling\Models\ClassSubstitution;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Scheduling\Models\CourseClassSuspension;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -96,6 +97,46 @@ class ClassQuery
             'reason' => $s->reason,
             'suspendedByName' => $s->suspender?->name,
             'resumedByName' => $s->resumer?->name,
+        ])->all();
+
+        return array_values($items);
+    }
+
+    /**
+     * 某日期的实际授课人（有代课记录取代课教师，否则班级任课教师）。
+     */
+    public function teacherForDate(CourseClass $class, string $date): ?int
+    {
+        $substitution = ClassSubstitution::query()
+            ->where('course_class_id', $class->id)
+            ->onDate($date)
+            ->first();
+
+        return $substitution !== null
+            ? (int) $substitution->substitute_teacher_id
+            : ($class->teacher_id !== null ? (int) $class->teacher_id : null);
+    }
+
+    /**
+     * 班级代课记录（班级详情展示，倒序）。
+     *
+     * @return list<array{id: int, classDate: string, originalTeacherName: string|null, substituteTeacherName: string|null, note: string|null, createdByName: string|null}>
+     */
+    public function substitutions(CourseClass $class): array
+    {
+        $rows = ClassSubstitution::query()
+            ->where('course_class_id', $class->id)
+            ->with(['originalTeacher:id,name', 'substituteTeacher:id,name', 'creator:id,name'])
+            ->orderByDesc('class_date')
+            ->get();
+
+        $items = $rows->map(fn (ClassSubstitution $s) => [
+            'id' => $s->id,
+            'classDate' => $s->class_date->toDateString(),
+            'originalTeacherName' => $s->originalTeacher?->name,
+            'substituteTeacherName' => $s->substituteTeacher?->name,
+            'note' => $s->note,
+            'createdByName' => $s->creator?->name,
         ])->all();
 
         return array_values($items);

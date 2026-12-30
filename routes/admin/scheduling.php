@@ -1,9 +1,10 @@
 <?php
 
 use App\Http\Controllers\Admin\Scheduling\CourseClassController;
+use App\Http\Controllers\Admin\Scheduling\SubstitutionController;
 use Illuminate\Support\Facades\Route;
 
-// Scheduling 域路由（班级 + 排课 + 停复课）
+// Scheduling 域路由（班级 + 排课 + 停复课 + 代课）
 Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
     Route::resource('classes', CourseClassController::class)
         ->only(['index', 'show', 'store', 'update', 'destroy'])
@@ -14,4 +15,8 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
         ->name('admin.classes.suspend');
     Route::post('/classes/{class}/resume', [CourseClassController::class, 'resume'])
         ->name('admin.classes.resume');
+
+    // 代课（admin/staff，ClassPolicy::update）
+    Route::post('/classes/{class}/substitutions', [SubstitutionController::class, 'store'])
+        ->name('admin.classes.substitutions.store');
 });

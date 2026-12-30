@@ -14,6 +14,7 @@ import {
     Play,
     Plus,
     Search,
+    UserCog,
     UserMinus,
     UserPlus,
     Users,
@@ -114,12 +115,23 @@ interface AttendanceMatrix {
     }[];
 }
 
+interface SubstitutionEntry {
+    id: number;
+    classDate: string;
+    originalTeacherName: string | null;
+    substituteTeacherName: string | null;
+    note: string | null;
+    createdByName: string | null;
+}
+
 const props = defineProps<{
     courseClass: ClassDetail;
     roster: RosterEntry[];
     transferTargets: TransferTarget[];
     suspensions: SuspensionEntry[];
     attendanceMatrix: AttendanceMatrix;
+    substitutions: SubstitutionEntry[];
+    substituteTeachers: { value: number; label: string }[];
 }>();
 
 const page = usePage();
@@ -355,6 +367,40 @@ const submitResume = () => {
         },
     );
 };
+
+// ---- 代课 ----
+const showSubstitutionDialog = ref(false);
+const substitutionDate = ref('');
+const substitutionTeacherId = ref('0');
+const substitutionNote = ref('');
+
+const openSubstitution = () => {
+    substitutionDate.value = new Date().toISOString().slice(0, 10);
+    substitutionTeacherId.value =
+        props.substituteTeachers.length > 0
+            ? String(props.substituteTeachers[0]!.value)
+            : '0';
+    substitutionNote.value = '';
+    showSubstitutionDialog.value = true;
+};
+
+const submitSubstitution = () => {
+    if (substitutionTeacherId.value === '0') return;
+    router.post(
+        `/admin/classes/${props.courseClass.id}/substitutions`,
+        {
+            class_date: substitutionDate.value,
+            substitute_teacher_id: Number(substitutionTeacherId.value),
+            note: substitutionNote.value || null,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                showSubstitutionDialog.value = false;
+            },
+        },
+    );
+};
 </script>
 
 <template>
@@ -408,6 +454,14 @@ const submitResume = () => {
                             @click="openEnroll('trial')"
                         >
                             <Search class="size-4" /> 试听登记
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            class="gap-1"
+                            @click="openSubstitution"
+                        >
+                            <UserCog class="size-4" /> 安排代课
                         </Button>
                         <Button
                             variant="outline"
@@ -670,6 +724,40 @@ const submitResume = () => {
             :suspended-dates="attendanceMatrix.suspendedDates"
             :students="attendanceMatrix.students"
         />
+
+        <!-- 代课记录 -->
+        <Card v-if="substitutions.length > 0">
+            <CardContent class="p-6">
+                <div class="mb-3 flex items-center gap-1.5 text-sm font-medium">
+                    <UserCog class="size-4 text-muted-foreground" />
+                    代课记录
+                </div>
+                <div class="space-y-2">
+                    <div
+                        v-for="s in substitutions"
+                        :key="s.id"
+                        class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-sm"
+                    >
+                        <span class="font-medium">{{ s.classDate }}</span>
+                        <span>
+                            {{ s.originalTeacherName || '?' }} →
+                            <span class="text-blue-600">
+                                {{ s.substituteTeacherName || '?' }}
+                            </span>
+                        </span>
+                        <span v-if="s.note" class="text-muted-foreground">
+                            {{ s.note }}
+                        </span>
+                        <span
+                            v-if="s.createdByName"
+                            class="ml-auto text-xs text-muted-foreground"
+                        >
+                            操作：{{ s.createdByName }}
+                        </span>
+                    </div>
+                </div>
+            </CardContent>
+        </Card>
     </div>
 
     <!-- 报名/试听对话框 -->
@@ -896,6 +984,73 @@ const submitResume = () => {
                     @click="submitSuspend"
                 >
                     <Pause class="size-4" /> 确认停课
+                </Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+
+    <!-- 安排代课对话框 -->
+    <Dialog
+        :open="showSubstitutionDialog"
+        @update:open="showSubstitutionDialog = $event"
+    >
+        <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>安排代课 · {{ courseClass.name }}</DialogTitle>
+            </DialogHeader>
+            <div class="space-y-4">
+                <div class="grid gap-2">
+                    <Label for="substitution-date">上课日期</Label>
+                    <Input
+                        id="substitution-date"
+                        v-model="substitutionDate"
+                        type="date"
+                    />
+                    <p class="text-xs text-muted-foreground">
+                        只能为班级课表内的日期安排代课。
+                    </p>
+                </div>
+                <div class="grid gap-2">
+                    <Label>代课教师</Label>
+                    <Select v-model="substitutionTeacherId">
+                        <SelectTrigger>
+                            <SelectValue placeholder="选择教师" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="t in substituteTeachers"
+                                :key="t.value"
+                                :value="String(t.value)"
+                            >
+                                {{ t.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div class="grid gap-2">
+                    <Label for="substitution-note">备注</Label>
+                    <Input
+                        id="substitution-note"
+                        v-model="substitutionNote"
+                        placeholder="如：原教师外出培训"
+                    />
+                </div>
+                <p class="text-xs text-muted-foreground">
+                    同一天重复安排将覆盖更新；代课不影响班级任课教师与学员考勤。
+                </p>
+            </div>
+            <DialogFooter>
+                <Button
+                    variant="outline"
+                    @click="showSubstitutionDialog = false"
+                >
+                    取消
+                </Button>
+                <Button
+                    :disabled="substitutionTeacherId === '0'"
+                    @click="submitSubstitution"
+                >
+                    <UserCog class="size-4" /> 确认代课
                 </Button>
             </DialogFooter>
         </DialogContent>
