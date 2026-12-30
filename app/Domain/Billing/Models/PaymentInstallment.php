@@ -26,6 +26,10 @@ use Illuminate\Support\Carbon;
  * @property string $total_amount
  * @property Carbon $due_date
  * @property InstallmentStatus $status
+ * @property Carbon|null $paid_at
+ * @property Carbon|null $plan_opened_at
+ * @property Carbon|null $cancelled_at
+ * @property string|null $note
  */
 class PaymentInstallment extends Model
 {

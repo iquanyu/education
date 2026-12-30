@@ -3,7 +3,11 @@
  * 命名统一加 PaymentCreate 前缀，避免与其他页面的同名模型冲突。
  */
 
-export type PaymentCreateBillingMode = 'full' | 'lessons';
+export type PaymentCreateBillingMode =
+    | 'full'
+    | 'lessons'
+    | 'monthly'
+    | 'monthly_collect';
 
 export interface PaymentCreateStudent {
     id: number;
@@ -60,12 +64,35 @@ export interface PaymentCreatePickerOption {
     name: string;
 }
 
+export interface PaymentCreateOpenInstallment {
+    id: number;
+    installment_no: number;
+    installment_count: number;
+    amount: number;
+    billable_lessons: number;
+    unit_price: number;
+    due_date: string | null;
+    status: string;
+    status_label: string;
+}
+
+export interface PaymentCreateMonthlyPreview {
+    plan_months: number;
+    collectable_months: number;
+    billable_lessons: number;
+    estimated_amount: number;
+    unit_price: number;
+}
+
 export interface PaymentCreateFormData {
     billing_mode: PaymentCreateBillingMode;
     student_id: number | null;
     course_class_id: number | null;
     package_lessons: number;
     unit_price: number;
+    installment_id: number | null;
+    amount: number;
+    lessons: number;
     use_lesson_credit: boolean;
     override_amount: boolean;
     final_amount: number | null;

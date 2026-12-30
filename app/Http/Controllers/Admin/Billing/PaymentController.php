@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Admin\Billing;
 use App\Domain\Billing\Data\BillingMode;
 use App\Domain\Billing\Data\PaymentMethod;
 use App\Domain\Billing\Models\Payment;
+use App\Domain\Billing\Models\PaymentInstallment;
 use App\Domain\Billing\Query\PaymentQuery;
 use App\Domain\Billing\Services\CreditLedgerService;
 use App\Domain\Billing\Services\DiscountService;
+use App\Domain\Billing\Services\Installments\InstallmentService;
 use App\Domain\Billing\Services\PaymentService;
 use App\Domain\Billing\Services\QuotingService;
 use App\Domain\Scheduling\Models\CourseClass;
@@ -21,7 +23,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * 缴费单：创建（三步向导）、报价、可用优惠。
+ * 缴费单：创建（三步向导）、报价、可用优惠、月缴开通与收款。
  */
 class PaymentController extends Controller
 {
@@ -31,6 +33,7 @@ class PaymentController extends Controller
         protected DiscountService $discounts,
         protected PaymentQuery $paymentQuery,
         protected CreditLedgerService $credits,
+        protected InstallmentService $installments,
     ) {}
 
     /**
@@ -128,6 +131,82 @@ class PaymentController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $mode = (string) $request->input('billing_mode', 'full');
+
+        if ($mode === 'monthly') {
+            $validated = $request->validate([
+                'student_id' => ['required', 'integer', 'exists:students,id'],
+                'course_class_id' => ['required', 'integer', 'exists:course_classes,id'],
+                'unit_price' => ['nullable', 'numeric', 'min:0'],
+                'remark' => ['nullable', 'string', 'max:500'],
+            ]);
+
+            $courseClass = CourseClass::query()->findOrFail((int) $validated['course_class_id']);
+            $this->authorize('view', $courseClass);
+
+            if (! $request->user()->canManageOperations()) {
+                abort(403, '缴费操作仅限管理员与教务');
+            }
+
+            $student = Student::query()->findOrFail((int) $validated['student_id']);
+
+            $this->installments->openPlan(
+                $student,
+                $courseClass,
+                isset($validated['unit_price']) ? (float) $validated['unit_price'] : null,
+                $request->user(),
+            );
+
+            return redirect()
+                ->to('/admin/billing/payments/create?'.http_build_query([
+                    'student_id' => $student->id,
+                    'course_class_id' => $courseClass->id,
+                    'billing_mode' => 'monthly_collect',
+                ]))
+                ->with('toast', ['type' => 'success', 'message' => '月缴已开通，请登记收款']);
+        }
+
+        if ($mode === 'monthly_collect') {
+            $validated = $request->validate([
+                'student_id' => ['required', 'integer', 'exists:students,id'],
+                'course_class_id' => ['required', 'integer', 'exists:course_classes,id'],
+                'installment_id' => ['required', 'integer', 'exists:payment_installments,id'],
+                'payment_method' => ['required', 'in:cash,wechat,alipay,bank'],
+                'payment_date' => ['required', 'date'],
+                'transaction_no' => ['nullable', 'string', 'max:64'],
+                'amount' => ['nullable', 'numeric', 'min:0'],
+                'lessons' => ['nullable', 'integer', 'min:0'],
+                'remark' => ['nullable', 'string', 'max:500'],
+            ]);
+
+            $courseClass = CourseClass::query()->findOrFail((int) $validated['course_class_id']);
+            $this->authorize('view', $courseClass);
+
+            if (! $request->user()->canManageOperations()) {
+                abort(403, '缴费操作仅限管理员与教务');
+            }
+
+            $installment = PaymentInstallment::query()->findOrFail((int) $validated['installment_id']);
+
+            if ((int) $installment->student_id !== (int) $validated['student_id']
+                || (int) $installment->course_class_id !== (int) $validated['course_class_id']) {
+                abort(404);
+            }
+
+            $this->installments->collect($installment, [
+                'payment_method' => $validated['payment_method'],
+                'payment_date' => $validated['payment_date'],
+                'transaction_no' => $validated['transaction_no'] ?? null,
+                'amount' => $validated['amount'] ?? null,
+                'lessons' => $validated['lessons'] ?? null,
+                'remark' => $validated['remark'] ?? null,
+            ], $request->user());
+
+            return redirect()
+                ->to("/admin/classes/{$courseClass->id}")
+                ->with('toast', ['type' => 'success', 'message' => '月缴已登记收款，课次已入账']);
+        }
+
         $validated = $request->validate(PaymentService::createRules());
 
         $courseClass = CourseClass::query()->findOrFail((int) $validated['course_class_id']);
@@ -179,10 +258,14 @@ class PaymentController extends Controller
         $packageCap = (int) ($courseClass?->course->total_lessons ?? 0);
         $lessonCredit = 0;
         $defaultPackage = 0;
+        $hasOpenMonthly = false;
+        $openMonthlyInstallments = [];
+        $monthlyOpenPreview = null;
 
-        // 首选轨道（老仓 BillingCreatePreference 口径）：结转补录不切换默认轨道
+        // 首选轨道（老仓 BillingCreatePreference 口径）：结转补录不切换默认轨道；
+        // 有未结清月缴计划强制切到月缴收款轨
         $requestedMode = (string) $request->input('billing_mode', '');
-        $preferredBillingMode = in_array($requestedMode, ['full', 'lessons'], true)
+        $preferredBillingMode = in_array($requestedMode, ['full', 'lessons', 'monthly_collect'], true)
             ? $requestedMode
             : BillingMode::Full->value;
         $lastPaidMode = null;
@@ -202,10 +285,27 @@ class PaymentController extends Controller
             $lastPaidMode = $lastPaid?->billing_mode?->value;
             $lastLessonsPurchased = (int) ($lastPaid->lessons_purchased ?? 0);
 
-            if (! in_array($requestedMode, ['full', 'lessons'], true)) {
+            $hasOpenMonthly = $this->installments->hasOpenPlan($student->id, $courseClass->id);
+
+            if ($hasOpenMonthly) {
+                $openMonthlyInstallments = $this->installments->openInstallmentsFor($student, $courseClass);
+            } else {
+                $monthlyOpenPreview = $this->installments->previewOpenCollectable(
+                    $student,
+                    $courseClass,
+                    $defaultUnitPrice,
+                );
+            }
+
+            if (! in_array($requestedMode, ['full', 'lessons', 'monthly_collect'], true)) {
                 $preferredBillingMode = $lastPaidMode === BillingMode::Lessons->value
                     ? BillingMode::Lessons->value
                     : BillingMode::Full->value;
+            }
+
+
+            if ($hasOpenMonthly && in_array($preferredBillingMode, [BillingMode::Full->value, BillingMode::Lessons->value], true)) {
+                $preferredBillingMode = 'monthly_collect';
             }
         }
 
@@ -321,6 +421,9 @@ class PaymentController extends Controller
                 ->values()
                 ->all(),
             'preferredBillingMode' => $preferredBillingMode,
+            'hasOpenMonthly' => $hasOpenMonthly,
+            'openMonthlyInstallments' => $openMonthlyInstallments,
+            'monthlyOpenPreview' => $monthlyOpenPreview,
         ]);
     }
 

@@ -20,6 +20,8 @@ import type {
     PaymentCreateCourseDefaults,
     PaymentCreateDiscount,
     PaymentCreateFormData,
+    PaymentCreateMonthlyPreview,
+    PaymentCreateOpenInstallment,
     PaymentCreatePickerOption,
     PaymentCreateQuote,
     PaymentCreateStudent,
@@ -36,6 +38,9 @@ type Props = {
     studentDiscount?: PaymentCreateDiscount | null;
     methodOptions?: { value: string; label: string }[];
     preferredBillingMode?: string;
+    hasOpenMonthly?: boolean;
+    openMonthlyInstallments?: PaymentCreateOpenInstallment[];
+    monthlyOpenPreview?: PaymentCreateMonthlyPreview | null;
 };
 
 const props = withDefaults(defineProps<Props>(), {
@@ -59,6 +64,9 @@ const props = withDefaults(defineProps<Props>(), {
     studentDiscount: null,
     methodOptions: () => [],
     preferredBillingMode: 'full',
+    hasOpenMonthly: false,
+    openMonthlyInstallments: () => [],
+    monthlyOpenPreview: null,
 });
 
 defineOptions({
@@ -125,12 +133,23 @@ const todayDateString = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+const initialCollect =
+    props.openMonthlyInstallments.find(
+        (row) => row.status === 'overdue' || row.status === 'pending',
+    ) ??
+    props.openMonthlyInstallments[0] ??
+    null;
+
 const form = useForm<PaymentCreateFormData>({
-    billing_mode: props.preferredBillingMode === 'lessons' ? 'lessons' : 'full',
+    billing_mode:
+        props.preferredBillingMode as PaymentCreateFormData['billing_mode'],
     student_id: props.student?.id || null,
     course_class_id: props.courseClass?.id || null,
     package_lessons: courseDefaults.packageLessons,
     unit_price: courseDefaults.unitPrice,
+    installment_id: initialCollect?.id ?? null,
+    amount: initialCollect ? Number(initialCollect.amount) : 0,
+    lessons: initialCollect ? Number(initialCollect.billable_lessons) : 0,
     use_lesson_credit: true,
     override_amount: false,
     final_amount: null,
@@ -143,9 +162,67 @@ const form = useForm<PaymentCreateFormData>({
 
 provide(paymentFormKey, form);
 
+const isMonthly = computed(() => form.billing_mode === 'monthly');
+const isMonthlyCollect = computed(
+    () => form.billing_mode === 'monthly_collect',
+);
 const isLessons = computed(() => form.billing_mode === 'lessons');
 const isFullOrLessons = computed(
     () => form.billing_mode === 'full' || form.billing_mode === 'lessons',
+);
+
+const selectedCollectInstallment = computed(
+    () =>
+        props.openMonthlyInstallments.find(
+            (row) => row.id === form.installment_id,
+        ) ?? null,
+);
+
+/** 兜底 1 个月；正常走后端 previewOpenCollectable 的 plan_months */
+const monthlyPlanMonthCount = computed(
+    () => props.monthlyOpenPreview?.plan_months ?? 1,
+);
+
+const monthlyCollectableMonths = computed(
+    () => props.monthlyOpenPreview?.collectable_months ?? 0,
+);
+
+const monthlyEstimatedAmount = computed(() =>
+    Number(props.monthlyOpenPreview?.estimated_amount ?? 0),
+);
+
+const monthlyEstimatedLessons = computed(() =>
+    Number(props.monthlyOpenPreview?.billable_lessons ?? 0),
+);
+
+const applyCollectInstallment = (installmentId: number) => {
+    const row = props.openMonthlyInstallments.find(
+        (item) => item.id === installmentId,
+    );
+    form.installment_id = installmentId;
+
+    if (!row) {
+        return;
+    }
+
+    form.lessons = Number(row.billable_lessons);
+    form.amount = Number(row.amount);
+    form.unit_price = Number(row.unit_price);
+};
+
+const syncCollectAmountFromLessons = () => {
+    const unit =
+        selectedCollectInstallment.value?.unit_price ??
+        courseDefaults.unitPrice;
+    const lessons = Math.max(0, Number(form.lessons) || 0);
+    form.lessons = lessons;
+    form.amount = Math.round(lessons * unit * 100) / 100;
+};
+
+const installmentError = computed<string | undefined>(
+    () =>
+        (form.errors as unknown as Record<string, string | undefined>)
+            .installment,
 );
 
 const applyCourseDefaults = () => {
@@ -155,16 +232,32 @@ const applyCourseDefaults = () => {
 };
 
 const changeBillingMode = (value: string) => {
-    form.billing_mode = value === 'lessons' ? 'lessons' : 'full';
+    const mode: PaymentCreateFormData['billing_mode'] =
+        value === 'monthly_collect'
+            ? 'monthly_collect'
+            : value === 'monthly'
+              ? 'monthly'
+              : value === 'lessons'
+                ? 'lessons'
+                : 'full';
+    form.billing_mode = mode;
 
     if (
-        form.billing_mode === 'lessons' &&
+        mode === 'monthly_collect' &&
+        props.openMonthlyInstallments.length > 0 &&
+        !form.installment_id
+    ) {
+        applyCollectInstallment(props.openMonthlyInstallments[0]!.id);
+    }
+
+    if (
+        mode === 'lessons' &&
         (!form.package_lessons || form.package_lessons <= 0)
     ) {
         form.package_lessons = 20;
     }
 
-    if (form.billing_mode === 'full') {
+    if (mode === 'full') {
         applyCourseDefaults();
     }
 };
@@ -261,12 +354,26 @@ const canGoStep2 = computed(() => {
         return false;
     }
 
+    if (isMonthlyCollect.value) {
+        return (
+            !!form.installment_id && props.openMonthlyInstallments.length > 0
+        );
+    }
+
+    if (isMonthly.value) {
+        return true;
+    }
+
     return Number(form.package_lessons) > 0;
 });
 
 const goPaymentStep = (step: number) => {
     if (step >= 2 && !canGoStep2.value) {
-        toast.error('请先选择学员、班级与缴费方式');
+        toast.error(
+            isMonthlyCollect.value
+                ? '请先选择学员、班级与待付月份'
+                : '请先选择学员、班级与缴费方式',
+        );
 
         return;
     }
@@ -275,6 +382,43 @@ const goPaymentStep = (step: number) => {
 };
 
 const submit = () => {
+    if (isMonthly.value) {
+        form.transform((data) => ({
+            billing_mode: 'monthly',
+            student_id: data.student_id,
+            course_class_id: data.course_class_id,
+            unit_price: resolveCourseDefaults().unitPrice,
+            remark: data.remark || null,
+        })).post('/admin/billing/payments', {
+            onFinish: () => {
+                form.transform((data) => data);
+            },
+        });
+
+        return;
+    }
+
+    if (isMonthlyCollect.value) {
+        form.transform((data) => ({
+            billing_mode: 'monthly_collect',
+            student_id: data.student_id,
+            course_class_id: data.course_class_id,
+            installment_id: data.installment_id,
+            payment_method: data.payment_method,
+            payment_date: data.payment_date,
+            transaction_no: data.transaction_no || null,
+            amount: data.amount,
+            lessons: data.lessons,
+            remark: data.remark || null,
+        })).post('/admin/billing/payments', {
+            onFinish: () => {
+                form.transform((data) => data);
+            },
+        });
+
+        return;
+    }
+
     form.transform((data) => ({
         ...data,
         // 一次缴清 / 购买课次均走此分支；勿写死 full（否则 UI 选购买课次也会落库成一次缴清）
@@ -351,10 +495,17 @@ const submit = () => {
                     :course-classes="courseClasses"
                     :lesson-credit="lessonCredit"
                     :course-defaults="courseDefaults"
+                    :has-open-monthly="hasOpenMonthly"
+                    :open-monthly-installments="openMonthlyInstallments"
+                    :is-monthly="isMonthly"
+                    :is-monthly-collect="isMonthlyCollect"
                     :is-lessons="isLessons"
+                    :installment-error="installmentError"
                     :can-go-step2="canGoStep2"
                     @change-billing-mode="changeBillingMode"
                     @reload="handleReload"
+                    @apply-installment="applyCollectInstallment"
+                    @sync-amount="syncCollectAmountFromLessons"
                     @apply-defaults="applyCourseDefaults"
                     @next="goPaymentStep(2)"
                 />
@@ -380,7 +531,14 @@ const submit = () => {
                     :display-final="displayFinal"
                     :needs-no-payment="needsNoPayment"
                     :reminder-baseline="reminderBaseline"
+                    :is-monthly="isMonthly"
+                    :is-monthly-collect="isMonthlyCollect"
                     :is-lessons="isLessons"
+                    :selected-collect-installment="selectedCollectInstallment"
+                    :monthly-plan-month-count="monthlyPlanMonthCount"
+                    :monthly-collectable-months="monthlyCollectableMonths"
+                    :monthly-estimated-amount="monthlyEstimatedAmount"
+                    :monthly-estimated-lessons="monthlyEstimatedLessons"
                     @select-discount="selectDiscount"
                     @copy-reminder="copyReminder"
                     @back="goPaymentStep(1)"
@@ -389,7 +547,22 @@ const submit = () => {
 
                 <CollectStepCard
                     v-show="paymentStep === 3"
+                    :student="student ?? null"
+                    :class-label="
+                        courseClass
+                            ? `${courseClass.course.name} · ${courseClass.name}`
+                            : '—'
+                    "
+                    :course-defaults="courseDefaults"
                     :method-options="methodOptions"
+                    :open-monthly-installments="openMonthlyInstallments"
+                    :is-monthly="isMonthly"
+                    :is-monthly-collect="isMonthlyCollect"
+                    :selected-collect-installment="selectedCollectInstallment"
+                    :monthly-plan-month-count="monthlyPlanMonthCount"
+                    :monthly-collectable-months="monthlyCollectableMonths"
+                    :monthly-estimated-amount="monthlyEstimatedAmount"
+                    :monthly-estimated-lessons="monthlyEstimatedLessons"
                     :override-amount="overrideAmount"
                     :needs-no-payment="needsNoPayment"
                     :quote-blocked="quoteBlocked"

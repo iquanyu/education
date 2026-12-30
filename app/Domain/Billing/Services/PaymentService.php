@@ -7,6 +7,7 @@ use App\Domain\Billing\Data\LedgerType;
 use App\Domain\Billing\Data\PaymentStatus;
 use App\Domain\Billing\Models\DiscountRule;
 use App\Domain\Billing\Models\Payment;
+use App\Domain\Billing\Services\Installments\InstallmentService;
 use App\Domain\Catalog\Data\CourseStatus;
 use App\Domain\Enrollment\Data\PaymentStatus as EnrollmentPaymentStatus;
 use App\Domain\Enrollment\Models\Enrollment;
@@ -31,6 +32,7 @@ class PaymentService
         protected QuotingService $quotes,
         protected CreditLedgerService $credits,
         protected DiscountService $discounts,
+        protected InstallmentService $installments,
     ) {}
 
     /**
@@ -86,6 +88,13 @@ class PaymentService
         if ($courseClass->course->status === CourseStatus::Finished) {
             throw ValidationException::withMessages([
                 'course_class_id' => '课程已结课，不能再缴费',
+            ]);
+        }
+
+        // 有未结清月缴计划禁止整期缴清（老仓同款防线）
+        if ($this->installments->hasOpenPlan((int) $validated['student_id'], (int) $validated['course_class_id'])) {
+            throw ValidationException::withMessages([
+                'student_id' => '该报名已有未结清月缴计划，请先按月登记收款或取消计划后再一次缴清。',
             ]);
         }
 

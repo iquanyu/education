@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Copy } from '@lucide/vue';
 import { computed } from 'vue';
+import MonthlySummary from '@/components/billing/Payment/MonthlySummary.vue';
 import { usePaymentForm } from '@/components/billing/paymentForm';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,6 +12,7 @@ import type {
     PaymentCreateCourseClass,
     PaymentCreateCourseDefaults,
     PaymentCreateDiscount,
+    PaymentCreateOpenInstallment,
     PaymentCreateQuote,
     PaymentCreateStudent,
 } from '@/types';
@@ -32,7 +34,14 @@ const props = defineProps<{
     displayFinal: number;
     needsNoPayment: boolean;
     reminderBaseline: string;
+    isMonthly: boolean;
+    isMonthlyCollect: boolean;
     isLessons: boolean;
+    selectedCollectInstallment: PaymentCreateOpenInstallment | null;
+    monthlyPlanMonthCount: number;
+    monthlyCollectableMonths: number;
+    monthlyEstimatedAmount: number;
+    monthlyEstimatedLessons: number;
 }>();
 
 const overrideAmount = defineModel<boolean>('overrideAmount', {
@@ -62,9 +71,81 @@ const classLabel = computed(() =>
 <template>
     <Card class="lg:col-span-2">
         <CardHeader>
-            <CardTitle>费用明细</CardTitle>
+            <CardTitle>{{
+                isMonthlyCollect
+                    ? '月份应收'
+                    : isMonthly
+                      ? '确认开通'
+                      : '费用明细'
+            }}</CardTitle>
         </CardHeader>
-        <CardContent class="space-y-4">
+        <CardContent v-if="isMonthlyCollect" class="space-y-4 text-sm">
+            <div class="space-y-2 rounded-lg border bg-muted/30 p-3">
+                <div class="flex justify-between">
+                    <span class="text-muted-foreground">班级</span>
+                    <span class="text-right">{{ classLabel }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-muted-foreground">选中月份</span>
+                    <span>
+                        {{
+                            selectedCollectInstallment
+                                ? `第 ${selectedCollectInstallment.installment_no}/${selectedCollectInstallment.installment_count} 月`
+                                : '—'
+                        }}
+                    </span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-muted-foreground">到期日</span>
+                    <span>{{
+                        selectedCollectInstallment?.due_date || '—'
+                    }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-muted-foreground">单价</span>
+                    <span
+                        >¥{{
+                            Number(
+                                selectedCollectInstallment?.unit_price ??
+                                    courseDefaults.unitPrice,
+                            ).toFixed(2)
+                        }}/节</span
+                    >
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-muted-foreground">入账课次</span>
+                    <span>{{ Number(form.lessons || 0) }} 节</span>
+                </div>
+                <div class="flex justify-between border-t pt-2 font-medium">
+                    <span>实收</span>
+                    <span>¥{{ Number(form.amount || 0).toFixed(2) }}</span>
+                </div>
+            </div>
+            <div class="flex justify-between gap-4 pt-2">
+                <Button type="button" variant="outline" @click="emit('back')">
+                    上一步
+                </Button>
+                <Button type="button" @click="emit('next')"> 下一步 </Button>
+            </div>
+        </CardContent>
+        <CardContent v-else-if="isMonthly" class="space-y-4 text-sm">
+            <MonthlySummary
+                :student-name="student?.name ?? null"
+                :class-label="classLabel"
+                :plan-months="monthlyPlanMonthCount"
+                :collectable-months="monthlyCollectableMonths"
+                :unit-price="courseDefaults.unitPrice"
+                :estimated-amount="monthlyEstimatedAmount"
+                :estimated-lessons="monthlyEstimatedLessons"
+            />
+            <div class="flex justify-between gap-4 pt-2">
+                <Button type="button" variant="outline" @click="emit('back')">
+                    上一步
+                </Button>
+                <Button type="button" @click="emit('next')"> 下一步 </Button>
+            </div>
+        </CardContent>
+        <CardContent v-else class="space-y-4">
             <div class="rounded-lg border bg-muted/30 p-3 text-sm">
                 <div class="flex justify-between py-1">
                     <span class="text-muted-foreground"

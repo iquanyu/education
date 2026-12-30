@@ -15,6 +15,7 @@ import {
 import type {
     PaymentCreateCourseClass,
     PaymentCreateCourseDefaults,
+    PaymentCreateOpenInstallment,
     PaymentCreatePickerOption,
     PaymentCreateStudent,
 } from '@/types';
@@ -26,13 +27,20 @@ const props = defineProps<{
     courseClasses: PaymentCreatePickerOption[];
     lessonCredit: number;
     courseDefaults: PaymentCreateCourseDefaults;
+    hasOpenMonthly: boolean;
+    openMonthlyInstallments: PaymentCreateOpenInstallment[];
+    isMonthly: boolean;
+    isMonthlyCollect: boolean;
     isLessons: boolean;
+    installmentError: string | undefined;
     canGoStep2: boolean;
 }>();
 
 const emit = defineEmits<{
     (e: 'changeBillingMode', value: string): void;
     (e: 'reload', selection: { studentId: string; classId: string }): void;
+    (e: 'applyInstallment', installmentId: number): void;
+    (e: 'syncAmount'): void;
     (e: 'applyDefaults'): void;
     (e: 'next'): void;
 }>();
@@ -81,6 +89,7 @@ const filteredCourseClasses = computed(() => {
                 <Label>缴费方式</Label>
                 <Select
                     :model-value="form.billing_mode"
+                    :disabled="hasOpenMonthly"
                     @update:model-value="
                         (value) => emit('changeBillingMode', String(value))
                     "
@@ -89,8 +98,20 @@ const filteredCourseClasses = computed(() => {
                         <SelectValue placeholder="选择缴费方式" />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="full">一次缴清</SelectItem>
-                        <SelectItem value="lessons">购买课次</SelectItem>
+                        <SelectItem v-if="!hasOpenMonthly" value="full"
+                            >一次缴清</SelectItem
+                        >
+                        <SelectItem v-if="!hasOpenMonthly" value="lessons"
+                            >购买课次</SelectItem
+                        >
+                        <SelectItem v-if="!hasOpenMonthly" value="monthly"
+                            >开通月缴</SelectItem
+                        >
+                        <SelectItem
+                            v-if="hasOpenMonthly"
+                            value="monthly_collect"
+                            >月缴收款</SelectItem
+                        >
                     </SelectContent>
                 </Select>
             </div>
@@ -189,7 +210,92 @@ const filteredCourseClasses = computed(() => {
                 </p>
             </div>
 
-            <div class="space-y-2">
+            <template v-if="isMonthlyCollect">
+                <div class="space-y-2">
+                    <Label>收取月份</Label>
+                    <Select
+                        :model-value="
+                            form.installment_id
+                                ? String(form.installment_id)
+                                : ''
+                        "
+                        @update:model-value="
+                            (value) => emit('applyInstallment', Number(value))
+                        "
+                    >
+                        <SelectTrigger>
+                            <SelectValue placeholder="选择待付月份" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="row in openMonthlyInstallments"
+                                :key="row.id"
+                                :value="String(row.id)"
+                            >
+                                第 {{ row.installment_no }}/{{
+                                    row.installment_count
+                                }}
+                                月 · 到期
+                                {{ row.due_date || '-' }} · 到课
+                                {{ row.billable_lessons }} 节 · ¥{{
+                                    row.amount
+                                }}
+                                ·
+                                {{ row.status_label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <p v-if="installmentError" class="text-xs text-destructive">
+                        {{ installmentError }}
+                    </p>
+                    <p
+                        v-if="form.errors.installment_id"
+                        class="text-xs text-destructive"
+                    >
+                        {{ form.errors.installment_id }}
+                    </p>
+                    <p
+                        v-if="openMonthlyInstallments.length === 0"
+                        class="text-xs text-amber-700 dark:text-amber-300"
+                    >
+                        暂无已过完的待付月份。
+                    </p>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-2">
+                        <Label>入账课次</Label>
+                        <Input
+                            v-model.number="form.lessons"
+                            type="number"
+                            min="0"
+                            @change="emit('syncAmount')"
+                        />
+                        <p
+                            v-if="form.errors.lessons"
+                            class="text-xs text-destructive"
+                        >
+                            {{ form.errors.lessons }}
+                        </p>
+                    </div>
+                    <div class="space-y-2">
+                        <Label>实收金额（元）</Label>
+                        <Input
+                            v-model.number="form.amount"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                        />
+                        <p
+                            v-if="form.errors.amount"
+                            class="text-xs text-destructive"
+                        >
+                            {{ form.errors.amount }}
+                        </p>
+                    </div>
+                </div>
+            </template>
+
+            <div v-if="!isMonthly && !isMonthlyCollect" class="space-y-2">
                 <div class="flex items-center justify-between gap-2">
                     <Label>{{
                         isLessons
