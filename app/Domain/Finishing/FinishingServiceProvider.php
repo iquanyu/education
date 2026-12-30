@@ -4,7 +4,9 @@ namespace App\Domain\Finishing;
 
 use App\Domain\Finishing\Models\CourseFinishBalance;
 use App\Domain\Finishing\Models\CourseFinishReport;
+use App\Domain\Finishing\Models\StudentFinishReport;
 use App\Domain\Finishing\Policies\CourseFinishPolicy;
+use App\Domain\Finishing\Policies\StudentFinishPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -18,5 +20,6 @@ class FinishingServiceProvider extends ServiceProvider
     {
         Gate::policy(CourseFinishReport::class, CourseFinishPolicy::class);
         Gate::policy(CourseFinishBalance::class, CourseFinishPolicy::class);
+        Gate::policy(StudentFinishReport::class, StudentFinishPolicy::class);
     }
 }

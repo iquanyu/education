@@ -41,6 +41,7 @@ type Props = {
     methodOptions?: { value: string; label: string }[];
     preferredBillingMode?: string;
     courseFinish?: boolean;
+    studentFinish?: boolean;
     hasOpenMonthly?: boolean;
     openMonthlyInstallments?: PaymentCreateOpenInstallment[];
     monthlyOpenPreview?: PaymentCreateMonthlyPreview | null;
@@ -68,6 +69,7 @@ const props = withDefaults(defineProps<Props>(), {
     methodOptions: () => [],
     preferredBillingMode: 'full',
     courseFinish: false,
+    studentFinish: false,
     hasOpenMonthly: false,
     openMonthlyInstallments: () => [],
     monthlyOpenPreview: null,
@@ -97,6 +99,7 @@ const reloadPaymentContext = (billingMode?: string) => {
             course_class_id: selection.value.classId || undefined,
             billing_mode: billingMode || form.billing_mode || undefined,
             course_finish: props.courseFinish || undefined,
+            student_finish: props.studentFinish || undefined,
         },
         { preserveScroll: true },
     );
@@ -416,6 +419,7 @@ const submit = () => {
             lessons: data.lessons,
             remark: data.remark || null,
             course_finish: props.courseFinish || undefined,
+            student_finish: props.studentFinish || undefined,
         })).post('/admin/billing/payments', {
             onFinish: () => {
                 form.transform((data) => data);
@@ -501,11 +505,15 @@ const submit = () => {
         </div>
 
         <div
-            v-if="courseFinish"
+            v-if="courseFinish || studentFinish"
             class="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm dark:border-amber-900 dark:bg-amber-950/40"
         >
             <Info class="size-4 shrink-0 text-amber-600" />
-            课程结课缴清模式：月缴当月未结束也须先缴清，缴清后请回到结课页继续操作。
+            {{
+                studentFinish
+                    ? '学员结课缴清模式：月缴当月未结束也须先缴清，缴清后请回到学员结课页继续操作。'
+                    : '课程结课缴清模式：月缴当月未结束也须先缴清，缴清后请回到结课页继续操作。'
+            }}
         </div>
 
         <form class="space-y-6" @submit.prevent="submit">

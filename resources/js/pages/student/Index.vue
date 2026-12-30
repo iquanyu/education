@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
 import {
+    LogOut,
     MoreHorizontal,
     Pencil,
     Plus,
@@ -91,6 +92,7 @@ const props = defineProps<{
         grade?: string;
         community_id?: string;
     };
+    canFinishStudents?: boolean;
 }>();
 
 const genderOptions: Record<string, string> = {
@@ -393,6 +395,21 @@ const confirmDelete = () => {
                                             >
                                                 <Pencil class="mr-2 h-4 w-4" />
                                                 编辑
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                v-if="
+                                                    canFinishStudents &&
+                                                    student.tag === 'enrolled'
+                                                "
+                                                class="cursor-pointer"
+                                                @click="
+                                                    router.visit(
+                                                        `/admin/students/${student.id}/finish`,
+                                                    )
+                                                "
+                                            >
+                                                <LogOut class="mr-2 h-4 w-4" />
+                                                结课离校
                                             </DropdownMenuItem>
                                             <DropdownMenuSeparator />
                                             <DropdownMenuItem

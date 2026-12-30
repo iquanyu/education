@@ -41,6 +41,7 @@ class StudentController extends Controller
         return Inertia::render('student/Index', [
             'students' => $paginator,
             'filters' => $request->only(['search', 'school_id', 'grade', 'community_id']),
+            'canFinishStudents' => $request->user()->canManageOperations(),
         ]);
     }
 
