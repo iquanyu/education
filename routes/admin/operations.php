@@ -3,7 +3,6 @@
 use App\Http\Controllers\Admin\Operations\BatchNotificationController;
 use App\Http\Controllers\Admin\Operations\GlobalSearchController;
 use App\Http\Controllers\Admin\Operations\OperationLogController;
-use App\Http\Controllers\Admin\Operations\PaymentReminderController;
 use App\Http\Controllers\Admin\Operations\RecycleBinController;
 use App\Http\Controllers\Admin\Operations\StudentHealthController;
 use App\Http\Controllers\Admin\Operations\StudentInsightsController;
@@ -29,14 +28,6 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
         ->name('admin.recycle-bin.index');
     Route::post('/recycle-bin/restore', [RecycleBinController::class, 'restore'])
         ->name('admin.recycle-bin.restore');
-
-    // 催费提醒（欠费名单行内动作）
-    Route::post('/billing/reminders/remind', [PaymentReminderController::class, 'remind'])
-        ->name('admin.payment-reminders.remind');
-    Route::post('/billing/reminders/extend', [PaymentReminderController::class, 'extend'])
-        ->name('admin.payment-reminders.extend');
-    Route::get('/billing/reminders/clipboard', [PaymentReminderController::class, 'clipboard'])
-        ->name('admin.payment-reminders.clipboard');
 
     // 批量通知
     Route::post('/batch-notifications', [BatchNotificationController::class, 'store'])
