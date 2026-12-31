@@ -20,6 +20,7 @@ import { computed, ref, watch } from 'vue';
 import AttendanceTab from '@/components/attendance/AttendanceTab.vue';
 import PaymentsTab from '@/components/billing/PaymentsTab.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import PhoneLink from '@/components/PhoneLink.vue';
 import AlertError from '@/components/AlertError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -963,7 +964,10 @@ const submitSubstitution = () => {
                             <TableCell>
                                 <div>{{ entry.parentName || '-' }}</div>
                                 <div class="text-xs text-muted-foreground">
-                                    {{ entry.parentPhone || '-' }}
+                                    <PhoneLink
+                                        compact
+                                        :phone="entry.parentPhone"
+                                    />
                                 </div>
                             </TableCell>
                             <TableCell>

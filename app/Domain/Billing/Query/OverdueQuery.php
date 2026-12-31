@@ -14,6 +14,7 @@ use App\Domain\Operations\Services\PaymentReminderService;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
 use App\Support\Money;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -53,6 +54,7 @@ class OverdueQuery
                 'students.id as student_id',
                 'students.name as student_name',
                 'students.parent_name as parent_name',
+                'students.parent_phone as parent_phone',
                 'enrollments.course_class_id as class_id',
                 'course_classes.name as class_name',
                 'courses.id as course_id',
@@ -60,6 +62,7 @@ class OverdueQuery
                 'courses.lesson_price',
                 'courses.total_lessons',
                 'enrollments.enrolled_at',
+                'enrollments.due_date',
                 'enrollments.payment_status',
                 DB::raw('COALESCE(student_course_credits.lesson_credit, 0) as lesson_credit'),
                 DB::raw('COALESCE(SUM(payments.final_amount), 0) as paid_amount'),
@@ -81,6 +84,7 @@ class OverdueQuery
                 'students.id',
                 'students.name',
                 'students.parent_name',
+                'students.parent_phone',
                 'enrollments.course_class_id',
                 'course_classes.name',
                 'courses.id',
@@ -88,6 +92,7 @@ class OverdueQuery
                 'courses.lesson_price',
                 'courses.total_lessons',
                 'enrollments.enrolled_at',
+                'enrollments.due_date',
                 'enrollments.payment_status',
                 'student_course_credits.lesson_credit',
             );
@@ -103,7 +108,16 @@ class OverdueQuery
 
         $results = $results
             ->orderByRaw('COALESCE(student_course_credits.lesson_credit, 0) asc')
-            ->get();
+            ->get()
+            ->map(function (object $row): object {
+                // 逾期天数：缴费截止日（空则回退报名日）距今，未过期为 0
+                $anchor = $row->due_date ?? substr((string) $row->enrolled_at, 0, 10);
+                $row->overdue_days = ($anchor !== '' && $anchor < today()->toDateString())
+                    ? (int) today()->diffInDays(Carbon::parse($anchor), false)
+                    : 0;
+
+                return $row;
+            });
 
         if ($results->isEmpty()) {
             return [];
@@ -211,6 +225,8 @@ class OverdueQuery
                 'student_id' => (int) $item->student_id,
                 'student_name' => $item->student_name,
                 'parent_name' => $item->parent_name,
+                'parent_phone' => $item->parent_phone,
+                'overdue_days' => (int) ($item->overdue_days ?? 0),
                 'class_id' => (int) $item->class_id,
                 'class_name' => $item->class_name,
                 'course_id' => (int) $item->course_id,

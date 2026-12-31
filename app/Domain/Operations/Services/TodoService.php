@@ -105,15 +105,22 @@ class TodoService
                 ->limit(10);
 
             /** @var list<\stdClass> $paymentRows */
-            $paymentRows = $paymentQuery->toBase()->get(['enrollments.student_id', 'students.name as student_name', 'enrollments.course_class_id', 'course_classes.name as class_name', 'enrollments.payment_status']);
+            $paymentRows = $paymentQuery->toBase()->get(['enrollments.student_id', 'students.name as student_name', 'enrollments.course_class_id', 'course_classes.name as class_name', 'enrollments.payment_status', 'enrollments.due_date', 'enrollments.enrolled_at']);
 
             foreach ($paymentRows as $row) {
                 $label = $row->payment_status === EnrollmentPaymentStatus::Overdue->value ? '欠费待催' : '待缴费';
+                // 逾期天数：截止日（空回退报名日）距今——催缴优先级依据
+                $anchor = $row->due_date ?? substr((string) $row->enrolled_at, 0, 10);
+                $days = ($anchor !== '' && $anchor < today()->toDateString())
+                    ? (int) today()->diffInDays(Carbon::parse($anchor), false)
+                    : 0;
                 $todos[] = [
                     'id' => "pay-{$row->student_id}-{$row->course_class_id}",
                     'type' => 'payment',
                     'title' => $row->student_name.' - '.$label,
-                    'description' => $row->class_name,
+                    'description' => $days > 0
+                        ? $row->class_name.' · 逾期 '.$days.' 天'
+                        : $row->class_name,
                     'href' => "/admin/students/{$row->student_id}",
                 ];
             }

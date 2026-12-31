@@ -11,6 +11,7 @@ import {
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import PhoneLink from '@/components/PhoneLink.vue';
 import Pagination from '@/components/Pagination.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -403,17 +404,13 @@ const confirmDelete = () => {
                                                             student.parentName ||
                                                             '—'
                                                         }}
-                                                        <template
-                                                            v-if="
-                                                                student.parentPhone
-                                                            "
-                                                        >
-                                                            ·
-                                                            {{
-                                                                student.parentPhone
-                                                            }}
-                                                        </template>
                                                     </span>
+                                                    <PhoneLink
+                                                        compact
+                                                        :phone="
+                                                            student.parentPhone
+                                                        "
+                                                    />
                                                     <span
                                                         class="text-muted-foreground"
                                                         >小区</span

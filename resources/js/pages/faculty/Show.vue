@@ -100,9 +100,7 @@ defineOptions({
                 <CardContent class="space-y-2 text-sm">
                     <div class="flex justify-between">
                         <span class="text-muted-foreground">联系电话</span>
-                        <span class="tabular-nums">{{
-                            teacher.phone ?? '—'
-                        }}</span>
+                        <PhoneLink :phone="teacher.phone" />
                     </div>
                     <div class="flex justify-between">
                         <span class="text-muted-foreground">邮箱</span>

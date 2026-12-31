@@ -8,6 +8,7 @@ import {
     Phone,
 } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
+import PhoneLink from '@/components/PhoneLink.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -34,6 +35,8 @@ interface OverdueEntry {
     student_id: number;
     student_name: string;
     parent_name: string | null;
+    parent_phone: string | null;
+    overdue_days: number;
     class_id: number;
     class_name: string;
     course_name: string;
@@ -255,6 +258,23 @@ const copyClipboardText = async (row: OverdueEntry) => {
                                 >
                                     <Phone class="size-3" />
                                     {{ row.parent_name || '—' }}
+                                </div>
+                                <div class="flex items-center gap-1.5 text-xs">
+                                    <PhoneLink
+                                        compact
+                                        :phone="row.parent_phone"
+                                    />
+                                    <span
+                                        v-if="row.overdue_days > 0"
+                                        class="rounded px-1.5 py-0.5 text-[11px] tabular-nums"
+                                        :class="
+                                            row.overdue_days >= 30
+                                                ? 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-400'
+                                                : 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400'
+                                        "
+                                    >
+                                        逾期 {{ row.overdue_days }} 天
+                                    </span>
                                 </div>
                             </TableCell>
                             <TableCell>

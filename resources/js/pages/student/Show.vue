@@ -236,13 +236,14 @@ const profileRows = computed(() => [
     {
         label: '家长',
         value:
-            [
-                props.student.parent_name,
-                props.student.parent_relation,
-                props.student.parent_phone,
-            ]
+            [props.student.parent_name, props.student.parent_relation]
                 .filter(Boolean)
                 .join(' · ') || '—',
+    },
+    {
+        label: '联系电话',
+        value: props.student.parent_phone ?? '—',
+        tel: props.student.parent_phone,
     },
     { label: '来源', value: props.student.source },
     { label: '备注', value: props.student.remark ?? '—' },
@@ -355,7 +356,14 @@ const profileRows = computed(() => [
                                 class="min-w-0 truncate text-right font-medium"
                                 :title="row.value"
                             >
-                                {{ row.value }}
+                                <a
+                                    v-if="row.tel"
+                                    :href="`tel:${row.tel}`"
+                                    class="tabular-nums hover:text-primary hover:underline"
+                                >
+                                    {{ row.value }}
+                                </a>
+                                <template v-else>{{ row.value }}</template>
                             </dd>
                         </div>
                     </dl>
