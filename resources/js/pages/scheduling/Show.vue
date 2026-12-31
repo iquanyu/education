@@ -624,10 +624,8 @@ const submitSubstitution = () => {
                     </span>
                 </div>
 
-                <!-- 信息六格 -->
-                <div
-                    class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6"
-                >
+                <!-- 信息六格：两行三列，避免一行六格过挤 -->
+                <div class="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
                     <div>
                         <p class="text-xs text-muted-foreground">课程</p>
                         <Link
