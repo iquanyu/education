@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -63,7 +63,16 @@ const load = async () => {
     }
 };
 
-onMounted(load);
+// dialog 常驻挂载（RollCall 用 open prop 控开关）——每次打开都要重新拉候选，
+// 否则页面加载后新建的同课程班级永远不出现在候选里（走查发现）
+watch(
+    () => props.open,
+    (open) => {
+        if (open) {
+            load();
+        }
+    },
+);
 
 const submit = () => {
     if (selected.value === '0') return;

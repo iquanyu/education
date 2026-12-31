@@ -94,7 +94,7 @@ class CourseListDto
             totalLessons: (int) $course->total_lessons,
             lessonDuration: (int) $course->lesson_duration,
             lessonPrice: (string) $course->lesson_price,
-            totalPrice: $course->total_price,
+            totalPrice: $course->total_price ?? (string) round($course->total_lessons * (float) $course->lesson_price, 2),
             status: $course->status->value,
             isEnrollable: (bool) $course->is_enrollable,
             remark: $course->remark,

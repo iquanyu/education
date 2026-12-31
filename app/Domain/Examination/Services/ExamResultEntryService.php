@@ -69,7 +69,7 @@ class ExamResultEntryService
                 OperationLog::MODULE_EXAM,
                 OperationLog::ACTION_RECORD_RESULT,
                 "录入考试【{$exam->name}】成绩",
-                $exam,
+                $exam->getMorphClass(),
                 $exam->id,
                 null,
                 ['results_count' => count($validated['results'])],

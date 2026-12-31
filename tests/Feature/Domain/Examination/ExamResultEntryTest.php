@@ -524,3 +524,28 @@ test('teacher can store exam results for own class only', function () {
         ]))
         ->assertForbidden();
 });
+
+test('录成绩操作日志 model_type 为 morph class 字符串（MySQL 1406 回归防护）', function () {
+    $admin = User::factory()->role(UserRole::Admin)->create();
+    $ctx = resultEntryClass('13900009999');
+    $exam = Exam::create([
+        'name' => '日志回归考',
+        'exam_date' => '2026-12-31',
+        'exam_type' => ExamType::Monthly,
+    ]);
+
+    $response = $this->actingAs($admin)
+        ->post("/admin/exams/{$exam->id}/results", [
+            'results' => [
+                ['student_id' => $ctx['student']->id, 'score' => 90, 'total_score' => 100],
+            ],
+        ]);
+
+    $response->assertRedirect();
+    $log = DB::table('operation_logs')->where('module', 'exam')->latest('id')->first();
+    expect($log)->not->toBeNull()
+        ->and(mb_strlen($log->model_type))->toBeLessThanOrEqual(50)
+        ->and($log->model_type)->toBe($exam->getMorphClass())
+        ->and($log->model_id)->toBe($exam->id)
+        ->and(DB::table('exam_results')->where('exam_id', $exam->id)->count())->toBe(1);
+});
