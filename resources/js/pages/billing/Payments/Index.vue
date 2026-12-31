@@ -124,8 +124,8 @@ const applyFilter = (page = 1) => {
 
         <Card>
             <CardContent class="p-4">
-                <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
-                    <div class="space-y-1">
+                <div class="flex flex-wrap gap-3">
+                    <div class="w-[200px] space-y-1">
                         <Label>学员</Label>
                         <Input
                             v-model="filterState.keyword"
@@ -133,7 +133,7 @@ const applyFilter = (page = 1) => {
                             @keyup.enter="applyFilter()"
                         />
                     </div>
-                    <div class="space-y-1">
+                    <div class="w-[130px] space-y-1">
                         <Label>状态</Label>
                         <Select
                             :model-value="filterState.status"
@@ -159,7 +159,7 @@ const applyFilter = (page = 1) => {
                             </SelectContent>
                         </Select>
                     </div>
-                    <div class="space-y-1">
+                    <div class="w-[130px] space-y-1">
                         <Label>支付方式</Label>
                         <Select
                             :model-value="filterState.payment_method"
@@ -187,7 +187,7 @@ const applyFilter = (page = 1) => {
                             </SelectContent>
                         </Select>
                     </div>
-                    <div class="space-y-1">
+                    <div class="w-[160px] space-y-1">
                         <Label>日期起</Label>
                         <Input
                             v-model="filterState.date_from"
@@ -195,7 +195,7 @@ const applyFilter = (page = 1) => {
                             @change="applyFilter()"
                         />
                     </div>
-                    <div class="space-y-1">
+                    <div class="w-[160px] space-y-1">
                         <Label>日期止</Label>
                         <Input
                             v-model="filterState.date_to"

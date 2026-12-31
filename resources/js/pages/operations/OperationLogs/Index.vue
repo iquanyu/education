@@ -119,8 +119,8 @@ const formatValues = (values: Record<string, unknown> | null): string => {
 
         <Card>
             <CardContent class="p-4">
-                <div class="grid grid-cols-1 gap-3 md:grid-cols-5">
-                    <div class="space-y-1">
+                <div class="flex flex-wrap gap-3">
+                    <div class="w-[220px] space-y-1">
                         <Label>关键字</Label>
                         <Input
                             v-model="filterState.keyword"
@@ -128,7 +128,7 @@ const formatValues = (values: Record<string, unknown> | null): string => {
                             @keyup.enter="applyFilter()"
                         />
                     </div>
-                    <div class="space-y-1">
+                    <div class="w-[140px] space-y-1">
                         <Label>模块</Label>
                         <Select
                             :model-value="filterState.module"
@@ -154,7 +154,7 @@ const formatValues = (values: Record<string, unknown> | null): string => {
                             </SelectContent>
                         </Select>
                     </div>
-                    <div class="space-y-1">
+                    <div class="w-[140px] space-y-1">
                         <Label>动作</Label>
                         <Select
                             :model-value="filterState.action"
@@ -180,7 +180,7 @@ const formatValues = (values: Record<string, unknown> | null): string => {
                             </SelectContent>
                         </Select>
                     </div>
-                    <div class="space-y-1">
+                    <div class="w-[160px] space-y-1">
                         <Label>日期起</Label>
                         <Input
                             v-model="filterState.date_from"
@@ -188,7 +188,7 @@ const formatValues = (values: Record<string, unknown> | null): string => {
                             @change="applyFilter()"
                         />
                     </div>
-                    <div class="space-y-1">
+                    <div class="w-[160px] space-y-1">
                         <Label>日期止</Label>
                         <Input
                             v-model="filterState.date_to"
