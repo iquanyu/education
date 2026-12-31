@@ -2,6 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import ReceiptCard from '@/components/billing/ReceiptCard.vue';
 import RefundDialog from '@/components/billing/RefundDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -217,6 +218,9 @@ const submitRefund = (payload: {
                 </CardContent>
             </Card>
         </div>
+        <!-- 收据 -->
+        <ReceiptCard :payment="payment" />
+
         <RefundDialog
             v-model:open="refundOpen"
             :payment="refundTarget"
