@@ -79,7 +79,7 @@ defineOptions({
     layout: {
         breadcrumbs: [
             { title: '缴费记录', href: '/admin/billing/payments' },
-            { title: '新建缴费', href: '#' },
+            { title: '新增缴费', href: '#' },
         ] satisfies BreadcrumbItem[],
     },
 });
@@ -449,11 +449,11 @@ const submit = () => {
 </script>
 
 <template>
-    <Head title="新建缴费" />
+    <Head title="新增缴费" />
 
     <div class="space-y-6 p-6">
         <div class="flex items-center justify-between">
-            <h1 class="text-2xl font-semibold tracking-tight">新建缴费</h1>
+            <h1 class="text-2xl font-semibold tracking-tight">新增缴费</h1>
             <Link href="/admin/billing/payments">
                 <Button variant="ghost" size="sm" class="gap-1">
                     <ArrowLeft class="size-4" /> 返回缴费记录

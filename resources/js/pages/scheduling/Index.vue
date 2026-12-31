@@ -254,7 +254,7 @@ watch([search, statusFilter, courseFilter], () => {
             </div>
             <Button size="sm" @click="openCreate">
                 <Plus class="mr-2 h-4 w-4" />
-                新建班级
+                新增班级
             </Button>
         </div>
 
@@ -337,7 +337,7 @@ watch([search, statusFilter, courseFilter], () => {
                                             class="h-8 w-8 text-muted-foreground/50"
                                         />
                                         <p class="text-muted-foreground">
-                                            暂无班级，点击右上角新建
+                                            暂无班级，点击右上角新增
                                         </p>
                                     </div>
                                 </TableCell>
@@ -464,7 +464,7 @@ watch([search, statusFilter, courseFilter], () => {
 
         <ResponsiveDialog
             v-model:open="showDialog"
-            :title="editing ? '编辑班级' : '新建班级'"
+            :title="editing ? '编辑班级' : '新增班级'"
             content-class="sm:max-w-xl"
         >
             <form class="grid gap-4 py-4" @submit.prevent="submit">

@@ -71,7 +71,7 @@ class VerifyEtlInvariants extends Command
             $failures++;
         }
 
-        // 退款凭证逐笔
+        // 退费凭证逐笔
         $oldRefunds = DB::connection('legacy')->table('payment_refunds')->get(['id', 'amount']);
         foreach ($oldRefunds as $old) {
             $new = DB::table('payment_refunds')->where('id', $old->id)->value('amount');

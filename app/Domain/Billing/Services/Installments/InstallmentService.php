@@ -384,7 +384,7 @@ class InstallmentService
             PaymentMethod::from($method);
         } catch (\ValueError) {
             throw ValidationException::withMessages([
-                'payment_method' => '收款方式无效。',
+                'payment_method' => '支付方式无效。',
             ]);
         }
 

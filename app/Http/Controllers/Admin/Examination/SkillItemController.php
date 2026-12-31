@@ -74,7 +74,7 @@ class SkillItemController extends Controller
         );
 
         return redirect()->back()
-            ->with('toast', ['type' => 'success', 'message' => '知识点已创建']);
+            ->with('toast', ['type' => 'success', 'message' => '知识点创建成功']);
     }
 
     public function update(Request $request, ExamSkillItem $skillItem): RedirectResponse
@@ -104,7 +104,7 @@ class SkillItemController extends Controller
         );
 
         return redirect()->back()
-            ->with('toast', ['type' => 'success', 'message' => '知识点已更新']);
+            ->with('toast', ['type' => 'success', 'message' => '知识点更新成功']);
     }
 
     public function destroy(ExamSkillItem $skillItem): RedirectResponse
@@ -126,7 +126,7 @@ class SkillItemController extends Controller
         );
 
         return redirect()->back()
-            ->with('toast', ['type' => 'success', 'message' => '知识点已删除']);
+            ->with('toast', ['type' => 'success', 'message' => '知识点删除成功']);
     }
 
     /**

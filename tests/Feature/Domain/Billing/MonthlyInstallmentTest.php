@@ -452,7 +452,7 @@ test('payments create can open monthly plan then collect', function () {
             'payment_date' => today()->toDateString(),
             'amount' => 200,
             'lessons' => 2,
-            'remark' => '新建缴费月缴收款',
+            'remark' => '新增缴费月缴收款',
         ])->assertRedirect("/admin/classes/{$class->id}");
 
     expect($installment->fresh()->status)->toBe(InstallmentStatus::Paid)

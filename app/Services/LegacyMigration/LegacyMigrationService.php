@@ -220,7 +220,7 @@ class LegacyMigrationService
             [
                 'source' => 'payment_refunds',
                 'target' => 'payment_refunds',
-                'label' => '退款凭证（资金敏感，直拷）',
+                'label' => '退费凭证（资金敏感，直拷）',
                 'transform' => function (array $row): array {
                     $out = $this->pick($row, [
                         'id', 'voucher_no', 'payment_id', 'source_type', 'course_finish_balance_id',

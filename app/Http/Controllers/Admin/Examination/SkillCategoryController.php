@@ -55,7 +55,7 @@ class SkillCategoryController extends Controller
         );
 
         return redirect()->back()
-            ->with('toast', ['type' => 'success', 'message' => '分类已创建']);
+            ->with('toast', ['type' => 'success', 'message' => '分类创建成功']);
     }
 
     public function update(Request $request, ExamSkillCategory $skillCategory): RedirectResponse
@@ -77,7 +77,7 @@ class SkillCategoryController extends Controller
         );
 
         return redirect()->back()
-            ->with('toast', ['type' => 'success', 'message' => '分类已更新']);
+            ->with('toast', ['type' => 'success', 'message' => '分类更新成功']);
     }
 
     public function destroy(ExamSkillCategory $skillCategory): RedirectResponse
@@ -101,6 +101,6 @@ class SkillCategoryController extends Controller
         );
 
         return redirect()->back()
-            ->with('toast', ['type' => 'success', 'message' => '分类已删除']);
+            ->with('toast', ['type' => 'success', 'message' => '分类删除成功']);
     }
 }

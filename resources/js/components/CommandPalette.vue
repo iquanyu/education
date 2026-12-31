@@ -76,7 +76,7 @@ const navItems = computed<PaletteItem[]>(() => {
 const quickActions = computed<PaletteItem[]>(() => [
     {
         id: 'action-new-payment',
-        title: '新建缴费',
+        title: '新增缴费',
         href: '/admin/billing/payments/create',
     },
     { id: 'action-roll-call', title: '今日点名', href: '/admin/attendance' },

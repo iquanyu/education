@@ -59,7 +59,7 @@ const methodBadgeClass: Record<string, string> = {
                         :href="`/admin/billing/payments/create?course_class_id=${classId}`"
                     >
                         <Button size="sm" class="gap-1">
-                            <Plus class="size-4" /> 新建缴费
+                            <Plus class="size-4" /> 新增缴费
                         </Button>
                     </Link>
                 </div>

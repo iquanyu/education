@@ -243,7 +243,7 @@ watch([search, statusFilter, courseTypeFilter], () => {
             </div>
             <Button size="sm" @click="openCreate">
                 <Plus class="mr-2 h-4 w-4" />
-                新建课程
+                新增课程
             </Button>
         </div>
 
@@ -319,7 +319,7 @@ watch([search, statusFilter, courseTypeFilter], () => {
                             <TableRow v-if="courses.data.length === 0">
                                 <TableCell colspan="7" class="h-32 text-center">
                                     <p class="text-muted-foreground">
-                                        暂无课程，点击右上角新建
+                                        暂无课程，点击右上角新增
                                     </p>
                                 </TableCell>
                             </TableRow>
@@ -434,7 +434,7 @@ watch([search, statusFilter, courseTypeFilter], () => {
             <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>
-                        {{ editing ? '编辑课程' : '新建课程' }}
+                        {{ editing ? '编辑课程' : '新增课程' }}
                     </DialogTitle>
                 </DialogHeader>
                 <form class="grid gap-4 py-4" @submit.prevent="submit">

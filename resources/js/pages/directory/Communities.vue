@@ -97,7 +97,7 @@ watch(search, () => {
 });
 
 const emptyTitle = computed(() =>
-    search.value ? '没有符合条件的社区' : '暂无社区数据',
+    search.value ? '没有符合条件的小区' : '暂无小区数据',
 );
 
 const openCreate = () => {

@@ -124,7 +124,7 @@ const applyFilter = (page = 1) => {
                 <Link href="/admin/billing/payments/create">
                     <Button size="sm">
                         <Plus class="mr-2 h-4 w-4" />
-                        新建缴费
+                        新增缴费
                     </Button>
                 </Link>
             </div>
