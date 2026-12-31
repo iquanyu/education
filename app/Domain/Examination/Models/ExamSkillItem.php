@@ -2,10 +2,12 @@
 
 namespace App\Domain\Examination\Models;
 
+use App\Domain\Examination\Services\ExamService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * 考试知识点（老仓 ExamSkillItem 移植；适用年级走 exam_skill_item_grades 目录关联，
@@ -53,5 +55,46 @@ class ExamSkillItem extends Model
     public function gradeLinks(): HasMany
     {
         return $this->hasMany(ExamSkillItemGrade::class);
+    }
+
+    /**
+     * 同步适用年级目录关联（事务内全删重插，按年级序归一，老仓口径）。
+     *
+     * @param  list<string>  $grades
+     */
+    public function syncGrades(array $grades): void
+    {
+        $normalized = collect($grades)
+            ->map(fn ($grade): string => (string) $grade)
+            ->filter(fn (string $grade): bool => $grade !== '' && ExamService::gradeOrder($grade) !== 999)
+            ->unique()
+            ->sortBy(fn (string $grade): int => ExamService::gradeOrder($grade))
+            ->values()
+            ->all();
+
+        DB::transaction(function () use ($normalized): void {
+            $this->gradeLinks()->delete();
+
+            if ($normalized === []) {
+                return;
+            }
+
+            $this->gradeLinks()->createMany(
+                array_map(fn (string $grade): array => ['grade' => $grade], $normalized),
+            );
+        });
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function associatedGrades(): array
+    {
+        return $this->gradeLinks
+            ->pluck('grade')
+            ->map(fn ($grade): string => (string) $grade)
+            ->unique()
+            ->sortBy(fn (string $grade): int => ExamService::gradeOrder($grade))
+            ->pipe(fn ($grades): array => array_values($grades->all()));
     }
 }

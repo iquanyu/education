@@ -10,6 +10,7 @@ import {
     CheckSquare,
     CreditCard,
     DoorOpen,
+    GraduationCap,
     HeartPulse,
     Landmark,
     LayoutGrid,
@@ -104,6 +105,11 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: '教学日历',
         href: '/admin/attendance',
         icon: CalendarCheck,
+    },
+    {
+        title: '考试管理',
+        href: '/admin/exams',
+        icon: GraduationCap,
     },
     {
         title: '待办中心',
