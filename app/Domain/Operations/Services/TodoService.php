@@ -112,7 +112,7 @@ class TodoService
                 // 逾期天数：截止日（空回退报名日）距今——催缴优先级依据
                 $anchor = $row->due_date ?? substr((string) $row->enrolled_at, 0, 10);
                 $days = ($anchor !== '' && $anchor < today()->toDateString())
-                    ? (int) today()->diffInDays(Carbon::parse($anchor), false)
+                    ? (int) Carbon::parse($anchor)->diffInDays(today(), false)
                     : 0;
                 $todos[] = [
                     'id' => "pay-{$row->student_id}-{$row->course_class_id}",

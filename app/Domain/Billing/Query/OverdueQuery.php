@@ -113,7 +113,7 @@ class OverdueQuery
                 // 逾期天数：缴费截止日（空则回退报名日）距今，未过期为 0
                 $anchor = $row->due_date ?? substr((string) $row->enrolled_at, 0, 10);
                 $row->overdue_days = ($anchor !== '' && $anchor < today()->toDateString())
-                    ? (int) today()->diffInDays(Carbon::parse($anchor), false)
+                    ? (int) Carbon::parse($anchor)->diffInDays(today(), false)
                     : 0;
 
                 return $row;
