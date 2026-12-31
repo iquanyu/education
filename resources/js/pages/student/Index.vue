@@ -77,8 +77,10 @@ interface Student {
     communityId: number | null;
     communityName: string | null;
     parentName: string | null;
+    parentRelation: string | null;
     parentPhone: string | null;
     source: string;
+    remark: string | null;
     tag: string;
     tagLabel: string;
     lessonBalance: number;
@@ -465,73 +467,28 @@ const confirmDelete = () => {
                                                     </Badge>
                                                 </div>
                                                 <Separator class="my-2.5" />
+                                                <!-- 只显示列表没有的信息：
+                                                     家长关系/所在小区/备注 -->
                                                 <div
                                                     class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs"
                                                 >
                                                     <span
                                                         class="text-muted-foreground"
-                                                        >课次余额</span
-                                                    >
-                                                    <span
-                                                        class="font-medium tabular-nums"
-                                                        :class="
-                                                            student.lessonBalance <
-                                                            0
-                                                                ? 'text-red-600'
-                                                                : ''
-                                                        "
-                                                    >
-                                                        {{
-                                                            student.lessonBalance
-                                                        }}
-                                                        节
-                                                        <span
-                                                            v-if="
-                                                                student.lessonBalance <
-                                                                0
-                                                            "
-                                                            class="font-normal text-red-600"
-                                                        >
-                                                            （欠费，需催收）
-                                                        </span>
-                                                        <span
-                                                            v-else-if="
-                                                                student.lessonBalance ===
-                                                                0
-                                                            "
-                                                            class="font-normal text-muted-foreground"
-                                                        >
-                                                            （无余额）
-                                                        </span>
-                                                    </span>
-                                                    <span
-                                                        class="text-muted-foreground"
-                                                        >性别年龄</span
+                                                        >家长</span
                                                     >
                                                     <span class="font-medium">
                                                         {{
-                                                            genderOptions[
-                                                                student.gender
-                                                            ] || student.gender
+                                                            student.parentName ||
+                                                            '—'
                                                         }}<template
-                                                            v-if="student.age"
+                                                            v-if="
+                                                                student.parentRelation
+                                                            "
                                                         >
-                                                            ·
-                                                            {{
-                                                                student.age
-                                                            }}</template
+                                                            （{{
+                                                                student.parentRelation
+                                                            }}）</template
                                                         >
-                                                    </span>
-                                                    <span
-                                                        class="text-muted-foreground"
-                                                        >来源</span
-                                                    >
-                                                    <span class="font-medium">
-                                                        {{
-                                                            sourceOptions[
-                                                                student.source
-                                                            ] || student.source
-                                                        }}
                                                     </span>
                                                     <span
                                                         class="text-muted-foreground"
@@ -543,11 +500,29 @@ const confirmDelete = () => {
                                                             '—'
                                                         }}
                                                     </span>
+                                                    <span
+                                                        class="text-muted-foreground"
+                                                        >备注</span
+                                                    >
+                                                    <span class="font-medium">
+                                                        {{
+                                                            student.remark
+                                                                ? student.remark
+                                                                      .length >
+                                                                  20
+                                                                    ? student.remark.slice(
+                                                                          0,
+                                                                          20,
+                                                                      ) + '…'
+                                                                    : student.remark
+                                                                : '—'
+                                                        }}
+                                                    </span>
                                                 </div>
                                                 <p
                                                     class="mt-2 text-xs text-muted-foreground"
                                                 >
-                                                    点击姓名进入学员详情，查看家长联系与完整档案
+                                                    点击姓名进入学员详情，查看完整档案
                                                 </p>
                                             </HoverCardContent>
                                         </HoverCard>

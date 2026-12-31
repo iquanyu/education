@@ -23,6 +23,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
     Table,
     TableBody,
     TableCell,
@@ -363,39 +369,87 @@ const copyClipboardText = async (row: OverdueEntry) => {
                                         {{ row.promised_due_date }}
                                     </span>
                                 </div>
-                                <div class="flex gap-1">
-                                    <Link
-                                        :href="`/admin/billing/payments/create?student_id=${row.student_id}&course_class_id=${row.class_id}`"
-                                    >
-                                        <Button size="sm" title="去缴费">
-                                            <Banknote class="h-4 w-4" />
-                                        </Button>
-                                    </Link>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        title="复制催缴文案"
-                                        @click="copyClipboardText(row)"
-                                    >
-                                        <ClipboardCopy class="h-4 w-4" />
-                                    </Button>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        title="记录催缴"
-                                        @click="openReminder(row, 'remind')"
-                                    >
-                                        <BellRing class="h-4 w-4" />
-                                    </Button>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        title="展期（承诺还款日）"
-                                        @click="openReminder(row, 'extend')"
-                                    >
-                                        <CalendarClock class="h-4 w-4" />
-                                    </Button>
-                                </div>
+                                <TooltipProvider :delay-duration="200">
+                                    <div class="flex gap-1">
+                                        <Tooltip>
+                                            <TooltipTrigger as-child>
+                                                <Link
+                                                    :href="`/admin/billing/payments/create?student_id=${row.student_id}&course_class_id=${row.class_id}`"
+                                                >
+                                                    <Button
+                                                        size="sm"
+                                                        aria-label="去缴费，结清欠课"
+                                                    >
+                                                        <Banknote
+                                                            class="h-4 w-4"
+                                                        />
+                                                    </Button>
+                                                </Link>
+                                            </TooltipTrigger>
+                                            <TooltipContent>
+                                                去缴费（结清欠课）
+                                            </TooltipContent>
+                                        </Tooltip>
+                                        <Tooltip>
+                                            <TooltipTrigger as-child>
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    @click="
+                                                        copyClipboardText(row)
+                                                    "
+                                                >
+                                                    <ClipboardCopy
+                                                        class="h-4 w-4"
+                                                    />
+                                                </Button>
+                                            </TooltipTrigger>
+                                            <TooltipContent>
+                                                复制催缴文案
+                                            </TooltipContent>
+                                        </Tooltip>
+                                        <Tooltip>
+                                            <TooltipTrigger as-child>
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    @click="
+                                                        openReminder(
+                                                            row,
+                                                            'remind',
+                                                        )
+                                                    "
+                                                >
+                                                    <BellRing class="h-4 w-4" />
+                                                </Button>
+                                            </TooltipTrigger>
+                                            <TooltipContent>
+                                                记录催缴（留痕）
+                                            </TooltipContent>
+                                        </Tooltip>
+                                        <Tooltip>
+                                            <TooltipTrigger as-child>
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    @click="
+                                                        openReminder(
+                                                            row,
+                                                            'extend',
+                                                        )
+                                                    "
+                                                >
+                                                    <CalendarClock
+                                                        class="h-4 w-4"
+                                                    />
+                                                </Button>
+                                            </TooltipTrigger>
+                                            <TooltipContent>
+                                                展期（承诺还款日）
+                                            </TooltipContent>
+                                        </Tooltip>
+                                    </div>
+                                </TooltipProvider>
                             </TableCell>
                         </TableRow>
                     </TableBody>

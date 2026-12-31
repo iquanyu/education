@@ -270,7 +270,7 @@ test('refunding the finish balance issues an independent cash voucher and clears
         ->and((float) ($payment->fresh()->refunded_amount ?? 0))->toBe(0.0);
 });
 
-test('a non-cash finish balance is reversed without issuing a cash voucher', function () {
+test('补录课次按实收计入可退（2027-01-01 口径：本系统之前的收款可退）', function () {
     ['student' => $student, 'course' => $course, 'class' => $class] = finishBalanceScenario(1, 100);
 
     app(OpeningCreditService::class)->storeByLessons($student, $course->id, 2, '补录课次', '2026-06-05', $this->admin);
@@ -278,9 +278,9 @@ test('a non-cash finish balance is reversed without issuing a cash voucher', fun
     finishCourseNow($course, $this->admin);
     $balance = CourseFinishBalance::query()->sole();
 
-    expect($balance->cash_lessons)->toBe(1)
-        ->and($balance->noncash_lessons)->toBe(2)
-        ->and((float) $balance->cash_amount)->toBe(100.0);
+    expect($balance->cash_lessons)->toBe(3)
+        ->and($balance->noncash_lessons)->toBe(0)
+        ->and((float) $balance->cash_amount)->toBe(300.0);
 
     actingAs($this->admin)
         ->post(route('admin.finish-balances.refund', $balance), [
@@ -290,8 +290,8 @@ test('a non-cash finish balance is reversed without issuing a cash voucher', fun
         ->assertRedirect()
         ->assertSessionHas('toast');
 
-    expect(PaymentRefund::query()->count())->toBe(1)
-        ->and((float) PaymentRefund::query()->sole()->amount)->toBe(100.0)
+    expect(PaymentRefund::query()->count())->toBeGreaterThanOrEqual(1)
+        ->and((float) PaymentRefund::query()->sum('amount'))->toBe(300.0)
         ->and($balance->fresh()->status)->toBe(CourseFinishBalance::STATUS_REFUNDED)
         ->and(app(CreditLedgerService::class)->balanceFor($student->id, $course->id))->toBe(0);
 });

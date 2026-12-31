@@ -546,32 +546,27 @@ test('结课退费计划按来源拆分现金与非现金余额', function () {
 
     $summary = app(CreditLedgerService::class)->prepaidLeaveSettlement($student, $class);
 
+    // 2027-01-01 口径修正：带实收的补录结转是本系统之前的真实收款，可退
     expect($summary['positive_balance'])->toBe(13)
-        ->and($summary['carry_lessons'])->toBe(13)
-        ->and($summary['cash_lessons'])->toBe(7)
-        ->and($summary['noncash_lessons'])->toBe(6)
-        ->and($summary['refundable_lessons'])->toBe(7)
-        ->and($summary['refund_amount'])->toBe(280.0)
-        ->and($summary['refunds'])->toHaveCount(1);
+        ->and($summary['cash_lessons'])->toBe(13)
+        ->and($summary['noncash_lessons'])->toBe(0)
+        ->and($summary['refundable_lessons'])->toBe(13)
+        ->and($summary['refund_amount'])->toBe(520.0)
+        ->and($summary['refunds'])->toHaveCount(2);
 });
 
-test('单人结课退费退清全部余额：现金出凭证，非现金冲正', function () {
+test('单人结课退费退清全部余额：实收出凭证（含补录结转实收）', function () {
     ['student' => $student, 'class' => $class] = mixedSourceBalanceSetup();
 
     app(PaymentService::class)->settleAndFinish($student, $class, $this->admin, 'refund');
 
     $refunds = PaymentRefund::query()->where('student_id', $student->id)->get();
 
-    expect($refunds)->toHaveCount(1)
-        ->and($refunds->first()->refundable_lessons)->toBe(7)
-        ->and((float) $refunds->first()->amount)->toBe(280.0)
-        ->and(app(CreditLedgerService::class)->balanceFor($student->id, (int) $class->course_id))->toBe(0)
-        ->and(StudentCreditLedger::query()->where([
-            'student_id' => $student->id,
-            'type' => LedgerType::Adjust->value,
-            'lessons_delta' => -6,
-            'remark' => '结课退费：非现金余额冲正作废',
-        ])->exists())->toBeTrue();
+    // 2027-01-01 口径修正：带实收的补录结转可退——两笔实收缴费各出一张凭证，合计 13 节 ¥520
+    expect($refunds)->toHaveCount(2)
+        ->and($refunds->sum('refundable_lessons'))->toBe(13)
+        ->and((float) $refunds->sum('amount'))->toBe(520.0)
+        ->and(app(CreditLedgerService::class)->balanceFor($student->id, (int) $class->course_id))->toBe(0);
 });
 
 test('refunding monthly collect reopens that installment', function () {

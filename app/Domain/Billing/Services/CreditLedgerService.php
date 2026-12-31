@@ -5,7 +5,6 @@ namespace App\Domain\Billing\Services;
 use App\Domain\Attendance\Data\AttendanceStatus;
 use App\Domain\Attendance\Models\AttendanceRecord;
 use App\Domain\Billing\Data\LedgerType;
-use App\Domain\Billing\Data\PaymentMethod;
 use App\Domain\Billing\Data\PaymentStatus;
 use App\Domain\Billing\Models\Payment;
 use App\Domain\Billing\Models\StudentCourseCredit;
@@ -230,7 +229,10 @@ class CreditLedgerService
 
                 $payment = $ledger->payment;
                 // 现金来源以「关联已实收缴费单」为准：purchase/carry 正常带 payment_id；
-                // 历史回算 opening 也可能带；普通补录无 payment_id 仍为非现金
+                // 历史回算 opening 也可能带；普通补录无 payment_id 仍为非现金。
+                // carry 特例（2027-01-01 用户拍板）：带实收金额的「补录结转」是本系统
+                // 之前的真实收款（如老课程剩余转来），可退现金；系统内转班/结课结转
+                // 不产生带金额的 carry 缴费单，不受影响
                 $isCash = in_array($ledger->type, [
                     LedgerType::Purchase,
                     LedgerType::Opening,
@@ -238,8 +240,7 @@ class CreditLedgerService
                 ], true)
                     && $payment !== null
                     && $payment->status === PaymentStatus::Paid
-                    && (float) $payment->final_amount > 0
-                    && $payment->payment_method !== PaymentMethod::Carry;
+                    && (float) $payment->final_amount > 0;
                 $cashLessons = 0;
                 $cashAmount = 0.0;
                 $paidTotal = 0;
