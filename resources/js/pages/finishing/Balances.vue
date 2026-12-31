@@ -164,12 +164,12 @@ const submitRefund = () => {
                 <p>
                     结课剩余课时进入台账待处置：<strong>转入</strong>其他课程新班（全部课次随行保留）或
                     <strong>退费</strong>（按实购课次 ×
-                    原单价退现金，赠送课次只冲正不退）。
+                    原单价计算可退金额；赠送课次只冲正不退）。
                 </p>
                 <p>
-                    <strong>非现金课次</strong
+                    <strong>赠送课次</strong
                     >＝优惠赠送（实付超出原单价可购的部分）＋补录/结转等无实收权益——
-                    标记<strong>「全赠送」</strong>的行退费金额为
+                    标记<strong>「全赠送」</strong>的行可退金额为
                     ¥0，但全部课次仍可转入新班。
                 </p>
                 <p>
@@ -189,8 +189,8 @@ const submitRefund = () => {
                         <TableRow>
                             <TableHead>学员</TableHead>
                             <TableHead>来源班</TableHead>
-                            <TableHead>课次（现金/非现金）</TableHead>
-                            <TableHead>现金金额</TableHead>
+                            <TableHead>课次（可退/赠送）</TableHead>
+                            <TableHead>可退金额</TableHead>
                             <TableHead>状态</TableHead>
                             <TableHead>处置详情</TableHead>
                             <TableHead class="text-right">操作</TableHead>
@@ -297,7 +297,7 @@ const submitRefund = () => {
                         {{ transferTarget?.student_name }} 的
                         {{ transferTarget?.lessons }}
                         节结课余额将全额转入目标课程班级，
-                        现金来源随行保留。
+                        可退口径随行保留（转入后仍按实购课次计算可退金额）。
                     </DialogDescription>
                 </DialogHeader>
                 <div class="space-y-4">
@@ -361,11 +361,11 @@ const submitRefund = () => {
                             节赠送课次。如需保留课次请改用「转入」。
                         </template>
                         <template v-else>
-                            {{ refundTarget?.student_name }}：现金
+                            {{ refundTarget?.student_name }}：可退
                             {{ refundTarget?.cash_lessons }} 节 ¥{{
                                 refundTarget?.cash_amount
                             }}
-                            退现金；非现金
+                            退现金；赠送
                             {{ refundTarget?.noncash_lessons }} 节只冲正不退款。
                         </template>
                     </DialogDescription>

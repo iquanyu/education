@@ -40,6 +40,18 @@ const props = defineProps<{
         finished_by_name: string | null;
         active_students: number;
         total_revenue: number;
+        finishSummary: {
+            settled_students: number;
+            collected_amount: number;
+            historical_debt_students: number;
+            historical_debt_amount: number;
+            balance_students: number;
+            balance_lessons: number;
+            balance_cash_amount: number;
+            voided_schedules: number;
+            canceled_installments: number;
+            completed_makeups: number;
+        } | null;
     };
 }>();
 
@@ -125,6 +137,81 @@ const statusBadgeClass: Record<string, string> = {
                 </p>
             </div>
         </div>
+
+        <!-- 结课总结（结课报告快照） -->
+        <Card v-if="course.finishSummary">
+            <CardHeader>
+                <CardTitle class="text-base">结课总结</CardTitle>
+                <p class="text-xs text-muted-foreground">
+                    {{ course.finished_at?.slice(0, 16) }} 由
+                    {{ course.finished_by_name || '—' }} 执行
+                </p>
+            </CardHeader>
+            <CardContent class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div>
+                    <p class="text-xs text-muted-foreground">结算学员</p>
+                    <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                        {{ course.finishSummary.settled_students }}
+                        <span class="text-xs font-normal text-muted-foreground"
+                            >人</span
+                        >
+                    </p>
+                </div>
+                <div>
+                    <p class="text-xs text-muted-foreground">结课收款</p>
+                    <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                        ¥{{ course.finishSummary.collected_amount.toFixed(2) }}
+                    </p>
+                </div>
+                <div>
+                    <p class="text-xs text-muted-foreground">待催收欠款</p>
+                    <p
+                        class="mt-0.5 text-lg font-semibold tabular-nums"
+                        :class="
+                            course.finishSummary.historical_debt_amount > 0
+                                ? 'text-red-600'
+                                : ''
+                        "
+                    >
+                        ¥{{
+                            course.finishSummary.historical_debt_amount.toFixed(
+                                2,
+                            )
+                        }}
+                        <span
+                            v-if="course.finishSummary.historical_debt_students"
+                            class="text-xs font-normal text-muted-foreground"
+                            >（{{
+                                course.finishSummary.historical_debt_students
+                            }}人）</span
+                        >
+                    </p>
+                </div>
+                <div>
+                    <p class="text-xs text-muted-foreground">
+                        结转课次（待处置）
+                    </p>
+                    <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                        {{ course.finishSummary.balance_lessons }}
+                        <span class="text-xs font-normal text-muted-foreground"
+                            >节 / 可退 ¥{{
+                                course.finishSummary.balance_cash_amount.toFixed(
+                                    2,
+                                )
+                            }}</span
+                        >
+                    </p>
+                </div>
+                <div
+                    class="col-span-2 text-xs text-muted-foreground sm:col-span-4"
+                >
+                    作废课表
+                    {{ course.finishSummary.voided_schedules }} 节 · 取消月缴
+                    {{ course.finishSummary.canceled_installments }} 期 ·
+                    已完成补课 {{ course.finishSummary.completed_makeups }} 次
+                </div>
+            </CardContent>
+        </Card>
 
         <Card>
             <CardHeader class="flex-row items-center justify-between">

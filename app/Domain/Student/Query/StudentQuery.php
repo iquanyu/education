@@ -46,6 +46,36 @@ class StudentQuery
             $query->where('community_id', $communityId);
         }
 
+        if ($source = $request->input('source')) {
+            $query->where('source', $source);
+        }
+
+        // 标签筛选（推导口径与 StudentTagResolver 一致：在读/离校/已结课未离校/未成单）
+        if ($tag = $request->input('tag')) {
+            $query->where(function ($q) use ($tag) {
+                $active = fn ($sub) => $sub->selectRaw('1')
+                    ->from('enrollments')
+                    ->whereColumn('enrollments.student_id', 'students.id')
+                    ->where('enrollments.status', 'active');
+                $any = fn ($sub) => $sub->selectRaw('1')
+                    ->from('enrollments')
+                    ->whereColumn('enrollments.student_id', 'students.id');
+                $snapshot = fn ($sub) => $sub->selectRaw('1')
+                    ->from('student_finish_reports')
+                    ->whereColumn('student_finish_reports.student_id', 'students.id');
+
+                match ($tag) {
+                    'enrolled' => $q->whereExists($active),
+                    'left' => $q->whereNotExists($active)->whereExists($snapshot),
+                    'finished_not_left' => $q->whereNotExists($active)
+                        ->whereExists($any)
+                        ->whereNotExists($snapshot),
+                    'no_enrollment' => $q->whereNotExists($any),
+                    default => null,
+                };
+            });
+        }
+
         $paginator = $query
             ->orderByDesc('id')
             ->paginate((int) $request->input('per_page', 15));

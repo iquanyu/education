@@ -151,8 +151,8 @@ watch(
                 >
                     <span class="font-medium">{{ row.course_name }}</span>
                     <span class="text-muted-foreground tabular-nums">
-                        {{ row.lessons }} 节（现金 {{ row.cash_lessons }} /
-                        非现金 {{ row.noncash_lessons }}）· 现金权益 ¥{{
+                        {{ row.lessons }} 节（可退 {{ row.cash_lessons }} / 赠送
+                        {{ row.noncash_lessons }}）· 可退金额 ¥{{
                             row.cash_amount
                         }}
                     </span>

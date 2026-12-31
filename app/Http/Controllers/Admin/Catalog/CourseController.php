@@ -67,6 +67,8 @@ class CourseController extends Controller
             ->where('payment_method', '!=', PaymentMethod::Carry)
             ->sum('final_amount');
 
+        $report = $course->finishReport;
+
         return Inertia::render('catalog/Show', [
             'course' => [
                 ...$course->only(['id', 'name', 'description', 'lesson_price', 'total_lessons', 'total_price', 'status', 'is_enrollable', 'start_date', 'end_date']),
@@ -75,6 +77,19 @@ class CourseController extends Controller
                 'finished_by_name' => $course->finishReport?->finishedBy?->name,
                 'active_students' => $activeStudents,
                 'total_revenue' => round($totalRevenue, 2),
+                // 结课总结（结课报告快照）：结算/欠款/结转/作废汇总
+                'finishSummary' => $report !== null ? [
+                    'settled_students' => $report->settled_students,
+                    'collected_amount' => (float) $report->collected_amount,
+                    'historical_debt_students' => $report->historical_debt_students,
+                    'historical_debt_amount' => (float) $report->historical_debt_amount,
+                    'balance_students' => $report->balance_students,
+                    'balance_lessons' => $report->balance_lessons,
+                    'balance_cash_amount' => (float) $report->balance_cash_amount,
+                    'voided_schedules' => $report->voided_schedules,
+                    'canceled_installments' => $report->canceled_installments,
+                    'completed_makeups' => $report->completed_makeups,
+                ] : null,
             ],
         ]);
     }

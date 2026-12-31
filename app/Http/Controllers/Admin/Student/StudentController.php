@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Student;
 use App\Domain\Access\Services\DtoRedactor;
 use App\Domain\Billing\Models\StudentCourseCredit;
 use App\Domain\Billing\Models\StudentCreditLedger;
+use App\Domain\Directory\Models\School;
 use App\Domain\Enrollment\Data\EnrollmentStatus;
 use App\Domain\Enrollment\Data\PaymentStatus;
 use App\Domain\Enrollment\Models\Enrollment;
@@ -23,6 +24,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -52,7 +54,10 @@ class StudentController extends Controller
 
         return Inertia::render('student/Index', [
             'students' => $paginator,
-            'filters' => $request->only(['search', 'school_id', 'grade', 'community_id']),
+            'filters' => $request->only(['search', 'school_id', 'grade', 'community_id', 'source', 'tag']),
+            'schools' => School::query()->orderBy('name')->get(['id', 'name'])
+                ->map(fn (School $school): array => ['value' => $school->id, 'label' => $school->name])
+                ->values()->all(),
             'canFinishStudents' => $request->user()->canManageOperations(),
         ]);
     }
@@ -108,19 +113,35 @@ class StudentController extends Controller
             $request->user(),
         );
 
+        // 历史班级考勤统计：学员×班级 出勤/请假/补课次数
+        $attendanceStats = DB::table('attendance_records')
+            ->where('student_id', $student->id)
+            ->whereIn('course_class_id', collect($enrollmentRows)->pluck('course_class_id')->unique()->all())
+            ->selectRaw('course_class_id, sum(status = "present") as present, sum(status = "leave") as leave_count, sum(status = "makeup") as makeup')
+            ->groupBy('course_class_id')
+            ->get()
+            ->keyBy('course_class_id');
+
         return Inertia::render('student/Show', [
             'student' => $detail,
-            'enrollments' => array_map(fn (object $row): array => [
-                'id' => (int) $row->id,
-                'course_class_id' => (int) $row->course_class_id,
-                'class_name' => $row->class_name,
-                'course_name' => $row->course_name,
-                'payment_status' => PaymentStatus::from($row->payment_status)->label(),
-                'status' => EnrollmentStatus::from($row->status)->label(),
-                'status_value' => $row->status,
-                'enrolled_at' => $row->enrolled_at,
-                'dropped_at' => $row->dropped_at,
-            ], $enrollmentRows),
+            'enrollments' => array_map(function (object $row) use ($attendanceStats): array {
+                $stat = $attendanceStats->get($row->course_class_id);
+
+                return [
+                    'id' => (int) $row->id,
+                    'course_class_id' => (int) $row->course_class_id,
+                    'class_name' => $row->class_name,
+                    'course_name' => $row->course_name,
+                    'payment_status' => PaymentStatus::from($row->payment_status)->label(),
+                    'status' => EnrollmentStatus::from($row->status)->label(),
+                    'status_value' => $row->status,
+                    'enrolled_at' => $row->enrolled_at,
+                    'dropped_at' => $row->dropped_at,
+                    'attendance' => $stat !== null
+                        ? ['present' => (int) $stat->present, 'leave' => (int) $stat->leave_count, 'makeup' => (int) $stat->makeup]
+                        : ['present' => 0, 'leave' => 0, 'makeup' => 0],
+                ];
+            }, $enrollmentRows),
             'credits' => array_map(fn (object $row): array => [
                 'course_id' => (int) $row->course_id,
                 'course_name' => $row->course_name,
@@ -137,6 +158,19 @@ class StudentController extends Controller
                 'class_name' => $row->class_name,
             ], $ledgers),
             'examResults' => $this->examResultRows($student),
+            // 转介绍关系：由谁介绍（referral 链上游）+ 介绍了谁（下游）
+            'referrals' => [
+                'referred_by' => $student->referred_by_student_id !== null
+                    ? Student::query()->whereKey($student->referred_by_student_id)->first(['id', 'name'])?->only(['id', 'name'])
+                    : null,
+                'referred' => Student::query()
+                    ->where('referred_by_student_id', $student->id)
+                    ->orderBy('id')
+                    ->get(['id', 'name'])
+                    ->map(fn (Student $row): array => ['id' => $row->id, 'name' => $row->name])
+                    ->values()
+                    ->all(),
+            ],
         ]);
     }
 

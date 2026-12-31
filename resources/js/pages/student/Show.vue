@@ -87,6 +87,7 @@ const props = defineProps<{
         status_value: string;
         enrolled_at: string | null;
         dropped_at: string | null;
+        attendance?: { present: number; leave: number; makeup: number };
     }[];
     credits: {
         course_id: number;
@@ -104,6 +105,10 @@ const props = defineProps<{
         class_name: string | null;
     }[];
     examResults: ExamResultRow[];
+    referrals?: {
+        referred_by: { id: number; name: string } | null;
+        referred: { id: number; name: string }[];
+    };
 }>();
 
 defineOptions({
@@ -129,6 +134,9 @@ const finishedCredits = computed(() =>
 );
 const totalCredit = computed(() =>
     activeCredits.value.reduce((sum, c) => sum + c.lesson_credit, 0),
+);
+const finishedCreditTotal = computed(() =>
+    finishedCredits.value.reduce((sum, c) => sum + c.lesson_credit, 0),
 );
 
 // 与后端 LedgerType 枚举一一对应（app/Domain/Billing/Data/LedgerType.php）
@@ -234,7 +242,12 @@ const profileRows = computed(() => [
     {
         label: '年级班级',
         value:
-            [props.student.grade, props.student.class_name]
+            [
+                props.student.grade,
+                props.student.class_name
+                    ? `${props.student.class_name}班`
+                    : null,
+            ]
                 .filter(Boolean)
                 .join(' ') || '—',
     },
@@ -252,7 +265,23 @@ const profileRows = computed(() => [
         value: props.student.parent_phone ?? '—',
         tel: props.student.parent_phone,
     },
-    { label: '来源', value: props.student.source },
+    {
+        label: '转介绍',
+        value:
+            props.referrals &&
+            (props.referrals.referred_by || props.referrals.referred.length > 0)
+                ? [
+                      props.referrals.referred_by
+                          ? `由 ${props.referrals.referred_by.name} 介绍`
+                          : null,
+                      props.referrals.referred.length > 0
+                          ? `介绍了 ${props.referrals.referred.map((r) => r.name).join('、')}`
+                          : null,
+                  ]
+                      .filter(Boolean)
+                      .join('；')
+                : '—',
+    },
     { label: '备注', value: props.student.remark ?? '—' },
 ]);
 </script>
@@ -301,12 +330,22 @@ const profileRows = computed(() => [
             class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border"
         >
             <div class="bg-card p-3.5">
-                <p class="text-xs text-muted-foreground">剩余课次</p>
+                <p class="text-xs text-muted-foreground">
+                    {{
+                        activeCredits.length === 0 && finishedCredits.length > 0
+                            ? '结课后余额（待处置）'
+                            : '剩余课次'
+                    }}
+                </p>
                 <p
                     class="mt-0.5 text-lg font-semibold tabular-nums"
                     :class="totalCredit < 0 ? 'text-red-600' : ''"
                 >
-                    {{ totalCredit }}
+                    {{
+                        activeCredits.length === 0 && finishedCredits.length > 0
+                            ? finishedCreditTotal
+                            : totalCredit
+                    }}
                     <span class="text-xs font-normal text-muted-foreground">
                         节
                     </span>
@@ -558,6 +597,7 @@ const profileRows = computed(() => [
                         <TableRow>
                             <TableHead>班级</TableHead>
                             <TableHead>课程</TableHead>
+                            <TableHead>考勤（出勤/请假/补课）</TableHead>
                             <TableHead>报名状态</TableHead>
                             <TableHead>缴费状态</TableHead>
                             <TableHead>报名日期</TableHead>
@@ -578,6 +618,25 @@ const profileRows = computed(() => [
                                 </Link>
                             </TableCell>
                             <TableCell>{{ enrollment.course_name }}</TableCell>
+                            <TableCell
+                                v-if="enrollment.attendance"
+                                class="tabular-nums"
+                            >
+                                <span
+                                    class="text-emerald-600 dark:text-emerald-400"
+                                    >{{ enrollment.attendance.present }}</span
+                                >
+                                /
+                                <span
+                                    class="text-amber-600 dark:text-amber-400"
+                                    >{{ enrollment.attendance.leave }}</span
+                                >
+                                /
+                                <span
+                                    class="text-blue-600 dark:text-blue-400"
+                                    >{{ enrollment.attendance.makeup }}</span
+                                >
+                            </TableCell>
                             <TableCell>
                                 <span
                                     class="rounded px-1.5 py-0.5 text-xs"

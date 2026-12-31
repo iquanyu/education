@@ -223,7 +223,7 @@ watch(
                 </div>
                 <div class="rounded-md border p-3">
                     <p class="text-xs text-muted-foreground">
-                        余额学员 / 现金权益
+                        余额学员 / 可退金额
                     </p>
                     <p class="text-xl font-semibold tabular-nums">
                         {{ preflight.preview.balance_students }} 人 / ¥{{

@@ -96,11 +96,14 @@ interface Paginated<T> {
 
 const props = defineProps<{
     students: Paginated<Student>;
+    schools: { value: number; label: string }[];
     filters: {
         search?: string;
         school_id?: string;
         grade?: string;
         community_id?: string;
+        source?: string;
+        tag?: string;
     };
     canFinishStudents?: boolean;
 }>();
@@ -115,6 +118,13 @@ const sourceOptions: Record<string, string> = {
     promotion: '地推',
     online: '网络',
     other: '其他',
+};
+
+const tagOptions: Record<string, string> = {
+    enrolled: '在读',
+    finished_not_left: '已结课未离校',
+    left: '离校',
+    no_enrollment: '未成单',
 };
 
 const tagBadgeClass: Record<string, string> = {
@@ -144,6 +154,9 @@ const allGrades = [
 
 const search = ref(props.filters.search || '');
 const gradeFilter = ref(props.filters.grade || 'all');
+const schoolFilter = ref(props.filters.school_id || 'all');
+const tagFilter = ref(props.filters.tag || 'all');
+const sourceFilter = ref(props.filters.source || 'all');
 const showDialog = ref(false);
 const editing = ref<Student | null>(null);
 const showDeleteDialog = ref(false);
@@ -167,7 +180,7 @@ const form = useForm({
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-watch([search, gradeFilter], () => {
+watch([search, gradeFilter, schoolFilter, tagFilter, sourceFilter], () => {
     if (debounceTimer) clearTimeout(debounceTimer);
 
     debounceTimer = setTimeout(() => {
@@ -176,16 +189,27 @@ watch([search, gradeFilter], () => {
             {
                 search: search.value,
                 grade: gradeFilter.value === 'all' ? '' : gradeFilter.value,
+                school_id:
+                    schoolFilter.value === 'all' ? '' : schoolFilter.value,
+                tag: tagFilter.value === 'all' ? '' : tagFilter.value,
+                source: sourceFilter.value === 'all' ? '' : sourceFilter.value,
             },
             { preserveState: true, preserveScroll: true },
         );
     }, 300);
 });
 
+const hasFilters = computed(
+    () =>
+        search.value ||
+        gradeFilter.value !== 'all' ||
+        schoolFilter.value !== 'all' ||
+        tagFilter.value !== 'all' ||
+        sourceFilter.value !== 'all',
+);
+
 const emptyTitle = computed(() =>
-    search.value || gradeFilter.value !== 'all'
-        ? '没有符合条件的学员'
-        : '暂无学员数据',
+    hasFilters.value ? '没有符合条件的学员' : '暂无学员数据',
 );
 
 const openCreate = () => {
@@ -280,6 +304,51 @@ const confirmDelete = () => {
                                 :value="grade"
                             >
                                 {{ grade }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <Select v-model="schoolFilter">
+                        <SelectTrigger class="w-[150px]">
+                            <SelectValue placeholder="学校" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">全部学校</SelectItem>
+                            <SelectItem
+                                v-for="school in schools"
+                                :key="school.value"
+                                :value="String(school.value)"
+                            >
+                                {{ school.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <Select v-model="tagFilter">
+                        <SelectTrigger class="w-[150px]">
+                            <SelectValue placeholder="标签" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">全部标签</SelectItem>
+                            <SelectItem
+                                v-for="(label, tag) in tagOptions"
+                                :key="tag"
+                                :value="tag"
+                            >
+                                {{ label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <Select v-model="sourceFilter">
+                        <SelectTrigger class="w-[130px]">
+                            <SelectValue placeholder="来源" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">全部来源</SelectItem>
+                            <SelectItem
+                                v-for="(label, source) in sourceOptions"
+                                :key="source"
+                                :value="source"
+                            >
+                                {{ label }}
                             </SelectItem>
                         </SelectContent>
                     </Select>
@@ -403,18 +472,24 @@ const confirmDelete = () => {
                                                         class="text-muted-foreground"
                                                         >家长</span
                                                     >
-                                                    <span class="font-medium">
-                                                        {{
-                                                            student.parentName ||
-                                                            '—'
-                                                        }}
+                                                    <span
+                                                        class="flex items-center gap-2"
+                                                    >
+                                                        <span
+                                                            class="font-medium"
+                                                        >
+                                                            {{
+                                                                student.parentName ||
+                                                                '—'
+                                                            }}
+                                                        </span>
+                                                        <PhoneLink
+                                                            compact
+                                                            :phone="
+                                                                student.parentPhone
+                                                            "
+                                                        />
                                                     </span>
-                                                    <PhoneLink
-                                                        compact
-                                                        :phone="
-                                                            student.parentPhone
-                                                        "
-                                                    />
                                                     <span
                                                         class="text-muted-foreground"
                                                         >小区</span
@@ -471,7 +546,7 @@ const confirmDelete = () => {
                                         v-if="student.className"
                                         class="text-xs text-muted-foreground"
                                     >
-                                        {{ student.className }}
+                                        {{ student.className }}班
                                     </div>
                                 </TableCell>
                                 <TableCell>
