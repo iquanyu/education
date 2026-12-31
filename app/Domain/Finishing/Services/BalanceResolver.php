@@ -31,10 +31,7 @@ class BalanceResolver
             throw new \InvalidArgumentException("学员【{$student->name}】余额来源无法完整核对，已取消结课");
         }
 
-        $cashLessons = array_sum(array_column(
-            array_filter($lots, fn (array $lot): bool => $lot['source_kind'] === 'cash'),
-            'remaining',
-        ));
+        $cashLessons = (int) array_sum(array_column($lots, 'cash_lessons'));
 
         return [
             'student' => $student,

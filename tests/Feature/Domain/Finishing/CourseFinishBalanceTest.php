@@ -728,3 +728,63 @@ test('course finish skips non-positive and already recorded pre-finished balance
         ->and($report->settled_students)->toBe(1)
         ->and($report->balance_students)->toBe(1);
 });
+
+test('优惠赠送课次不退现金：实付÷原单价=实购，剩余超出部分无现金', function () {
+    // 单价 ¥40，实付 ¥1200 买 35 节（优惠 ¥200）：实购 30 节、赠送 5 节
+    $course = Course::create(['name' => '优惠赠送课程', 'lesson_price' => 40, 'total_lessons' => 35, 'is_enrollable' => true]);
+    $class = CourseClass::create([
+        'course_id' => $course->id, 'name' => '优惠赠送班',
+        'start_time' => '09:00:00', 'end_time' => '10:30:00', 'max_students' => 30,
+        'class_dates' => ['2026-07-10'], 'status' => 'active',
+    ]);
+    $student = Student::create(['name' => '优惠学员', 'parent_name' => '家长', 'parent_phone' => '13100001001']);
+    DB::table('enrollments')->insert([
+        'course_class_id' => $class->id, 'course_id' => $course->id, 'student_id' => $student->id,
+        'status' => 'active', 'payment_status' => 'paid',
+        'enrolled_at' => '2026-06-01', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $payment = Payment::create([
+        'student_id' => $student->id, 'course_class_id' => $class->id, 'course_id' => $course->id,
+        'package_lessons' => 35, 'lessons_purchased' => 35, 'lessons_credited' => 0,
+        'unit_price' => 40, 'original_amount' => 1400, 'discount_type' => 'amount', 'discount_amount' => 200,
+        'final_amount' => 1200, 'payment_method' => 'wechat', 'payment_date' => '2026-06-01',
+        'status' => 'paid', 'billing_mode' => 'full',
+    ]);
+    app(CreditLedgerService::class)->applyDelta(
+        $student, LedgerType::Purchase, 35, $course->id,
+        ['courseClassId' => $class->id, 'paymentId' => $payment->id, 'remark' => '优惠购买'],
+    );
+
+    // 消耗 31 节（先实购后赠送：30 实购 + 1 赠送），剩 4 节全为赠送 → 无现金
+    $credits = app(CreditLedgerService::class);
+    for ($i = 0; $i < 31; $i++) {
+        $credits->applyDelta($student, LedgerType::Consume, -1, $course->id, ['courseClassId' => $class->id]);
+    }
+
+    $lots = $credits->remainingCreditLots($student, $course->id);
+    expect(array_sum(array_column($lots, 'remaining')))->toBe(4)
+        ->and(array_sum(array_column($lots, 'cash_lessons')))->toBe(0)
+        ->and((float) array_sum(array_column($lots, 'cash_amount')))->toBe(0.0);
+
+    // 对照：只消耗 20 节（优先扣实购）→ 剩 15 节中 10 实购 + 5 赠送
+    $student2 = Student::create(['name' => '优惠学员乙', 'parent_name' => '家长', 'parent_phone' => '13100001002']);
+    DB::table('enrollments')->insert([
+        'course_class_id' => $class->id, 'course_id' => $course->id, 'student_id' => $student2->id,
+        'status' => 'active', 'payment_status' => 'paid',
+        'enrolled_at' => '2026-06-01', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $payment2 = $payment->replicate()->fill(['student_id' => $student2->id]);
+    $payment2->save();
+    $credits->applyDelta(
+        $student2, LedgerType::Purchase, 35, $course->id,
+        ['courseClassId' => $class->id, 'paymentId' => $payment2->id, 'remark' => '优惠购买'],
+    );
+    for ($i = 0; $i < 20; $i++) {
+        $credits->applyDelta($student2, LedgerType::Consume, -1, $course->id, ['courseClassId' => $class->id]);
+    }
+    $lots2 = $credits->remainingCreditLots($student2, $course->id);
+    // 剩余 15 节 = 10 实购 + 5 赠送（消耗的 20 节优先扣实购）→ 现金 10×40
+    expect(array_sum(array_column($lots2, 'remaining')))->toBe(15)
+        ->and(array_sum(array_column($lots2, 'cash_lessons')))->toBe(10)
+        ->and((float) array_sum(array_column($lots2, 'cash_amount')))->toBe(400.0);
+});

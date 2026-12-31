@@ -240,15 +240,25 @@ class CreditLedgerService
                     && $payment->status === PaymentStatus::Paid
                     && (float) $payment->final_amount > 0
                     && $payment->payment_method !== PaymentMethod::Carry;
+                $cashLessons = 0;
                 $cashAmount = 0.0;
+                $paidTotal = 0;
+                $unitPrice = 0.0;
 
                 if ($isCash) {
-                    $purchased = max(1, (int) $payment->lessons_purchased);
-                    $effectiveUnitPrice = Money::divide((float) $payment->final_amount, $purchased);
-                    $cashAmount = Money::min(
-                        Money::multiply($remaining, $effectiveUnitPrice),
-                        (float) $payment->final_amount,
-                    );
+                    // 现金口径（2027-01-01 拍板）：实付 ÷ 原单价 = 实购课次，
+                    // 超出部分视为优惠赠送——消耗顺序先实购后赠送，赠送不退现金，
+                    // 现金金额 = 剩余课次中实购部分 × 原单价（单价固定不出小数）
+                    $unitPrice = (float) ($payment->unit_price > 0
+                        ? $payment->unit_price
+                        : Money::divide((float) $payment->final_amount, max(1, (int) $payment->lessons_purchased)));
+                    $purchased = max(0, (int) $payment->lessons_purchased);
+                    $paidTotal = $unitPrice > 0
+                        ? min($purchased, (int) floor(Money::divide((float) $payment->final_amount, $unitPrice)))
+                        : 0;
+                    $consumedFromLot = $delta - $remaining;
+                    $cashLessons = max(0, min($remaining, $paidTotal - min($paidTotal, $consumedFromLot)));
+                    $cashAmount = Money::multiply($cashLessons, $unitPrice);
                 }
 
                 $lots[] = [
@@ -258,8 +268,12 @@ class CreditLedgerService
                     'payment_id' => $payment !== null ? (int) $payment->id : null,
                     'remaining' => $remaining,
                     'expires_at' => $ledger->expires_at?->toDateString(),
-                    'source_kind' => $isCash ? 'cash' : 'noncash',
+                    'source_kind' => $isCash && $cashLessons > 0 ? 'cash' : 'noncash',
+                    'cash_lessons' => $cashLessons,
                     'cash_amount' => $cashAmount,
+                    'lot_lessons' => $delta,
+                    'paid_lessons' => $paidTotal,
+                    'unit_price' => $unitPrice,
                 ];
 
                 continue;
@@ -280,12 +294,21 @@ class CreditLedgerService
                 $take = min($remainingBefore, $need);
                 $keptLessons = $remainingBefore - $take;
                 $lots[$index]['remaining'] = $keptLessons;
-                $lots[$index]['cash_amount'] = $keptLessons > 0 && $lot['source_kind'] === 'cash'
-                    ? Money::round(Money::multiply(
-                        $keptLessons,
-                        Money::divide($lot['cash_amount'], $remainingBefore),
-                    ))
-                    : 0.0;
+
+                // 消耗后按「先实购后赠送」重算本 lot 现金：已消耗 = lot 总量 − 剩余，
+                // 实购被优先消耗，剩余中实购部分 = max(0, paid_total − 已消耗)
+                if ($keptLessons > 0 && $lot['paid_lessons'] > 0) {
+                    $consumedFromLot = $lot['lot_lessons'] - $keptLessons;
+                    $keptPaid = max(0, min($keptLessons, $lot['paid_lessons'] - min($lot['paid_lessons'], $consumedFromLot)));
+                    $lots[$index]['cash_lessons'] = $keptPaid;
+                    $lots[$index]['cash_amount'] = Money::multiply($keptPaid, $lot['unit_price']);
+                    $lots[$index]['source_kind'] = $keptPaid > 0 ? 'cash' : 'noncash';
+                } else {
+                    $lots[$index]['cash_lessons'] = 0;
+                    $lots[$index]['cash_amount'] = 0.0;
+                    $lots[$index]['source_kind'] = 'noncash';
+                }
+
                 $need -= $take;
             }
 
