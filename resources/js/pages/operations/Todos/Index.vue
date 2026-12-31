@@ -43,6 +43,10 @@ interface TypeMeta {
     soft: string;
     dot: string;
     text: string;
+    /** 选中态描边（分类色） */
+    ring: string;
+    /** 选中态浅底 */
+    selBg: string;
 }
 
 const typeMeta: Record<string, TypeMeta> = {
@@ -52,6 +56,8 @@ const typeMeta: Record<string, TypeMeta> = {
         soft: 'bg-red-100 dark:bg-red-950/50',
         dot: 'bg-red-500',
         text: 'text-red-600 dark:text-red-400',
+        ring: 'ring-red-500/60',
+        selBg: 'bg-red-50 dark:bg-red-950/30',
     },
     trial: {
         label: '试听待确认',
@@ -59,6 +65,8 @@ const typeMeta: Record<string, TypeMeta> = {
         soft: 'bg-blue-100 dark:bg-blue-950/50',
         dot: 'bg-blue-500',
         text: 'text-blue-600 dark:text-blue-400',
+        ring: 'ring-blue-500/60',
+        selBg: 'bg-blue-50 dark:bg-blue-950/30',
     },
     payment: {
         label: '待缴费',
@@ -66,6 +74,8 @@ const typeMeta: Record<string, TypeMeta> = {
         soft: 'bg-amber-100 dark:bg-amber-950/50',
         dot: 'bg-amber-500',
         text: 'text-amber-600 dark:text-amber-400',
+        ring: 'ring-amber-500/60',
+        selBg: 'bg-amber-50 dark:bg-amber-950/30',
     },
     makeup: {
         label: '补课',
@@ -73,6 +83,8 @@ const typeMeta: Record<string, TypeMeta> = {
         soft: 'bg-violet-100 dark:bg-violet-950/50',
         dot: 'bg-violet-500',
         text: 'text-violet-600 dark:text-violet-400',
+        ring: 'ring-violet-500/60',
+        selBg: 'bg-violet-50 dark:bg-violet-950/30',
     },
     expiring: {
         label: '即将结课',
@@ -80,6 +92,8 @@ const typeMeta: Record<string, TypeMeta> = {
         soft: 'bg-emerald-100 dark:bg-emerald-950/50',
         dot: 'bg-emerald-500',
         text: 'text-emerald-600 dark:text-emerald-400',
+        ring: 'ring-emerald-500/60',
+        selBg: 'bg-emerald-50 dark:bg-emerald-950/30',
     },
     exam: {
         label: '待录成绩',
@@ -87,6 +101,8 @@ const typeMeta: Record<string, TypeMeta> = {
         soft: 'bg-cyan-100 dark:bg-cyan-950/50',
         dot: 'bg-cyan-500',
         text: 'text-cyan-600 dark:text-cyan-400',
+        ring: 'ring-cyan-500/60',
+        selBg: 'bg-cyan-50 dark:bg-cyan-950/30',
     },
 };
 
@@ -96,6 +112,8 @@ const fallbackMeta: TypeMeta = {
     soft: 'bg-muted',
     dot: 'bg-muted-foreground',
     text: 'text-muted-foreground',
+    ring: 'ring-ring',
+    selBg: 'bg-muted/40',
 };
 
 const meta = (type: string): TypeMeta => typeMeta[type] ?? fallbackMeta;
@@ -188,36 +206,39 @@ const groupedTodos = computed(() => {
                 v-for="card in summaryCards"
                 :key="card.type"
                 type="button"
-                class="rounded-xl border bg-card text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+                class="group rounded-xl border bg-card p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
                 :class="[
                     activeFilter === card.type
-                        ? 'border-transparent ring-2 ring-ring'
+                        ? `border-transparent ring-2 ${card.ring} ${card.selBg}`
                         : 'hover:border-foreground/25',
-                    card.count === 0 ? 'pointer-events-none opacity-50' : '',
+                    card.count === 0 ? 'pointer-events-none opacity-45' : '',
                 ]"
                 :aria-pressed="activeFilter === card.type"
                 :disabled="card.count === 0"
                 @click="toggleFilter(card.type)"
             >
-                <div class="flex items-center gap-3 p-4">
+                <div class="flex items-center justify-between">
                     <div
-                        class="flex size-9 shrink-0 items-center justify-center rounded-lg"
+                        class="flex size-10 items-center justify-center rounded-lg transition-transform group-hover:scale-105"
                         :class="[card.soft, card.text]"
                     >
-                        <component :is="card.icon" class="size-4.5" />
+                        <component :is="card.icon" class="size-5" />
                     </div>
-                    <div class="min-w-0">
-                        <p
-                            class="text-xl font-semibold tabular-nums"
-                            :class="card.count > 0 ? card.text : ''"
-                        >
-                            {{ card.count }}
-                        </p>
-                        <p class="truncate text-xs text-muted-foreground">
-                            {{ card.label }}
-                        </p>
-                    </div>
+                    <ArrowRight
+                        class="size-4 text-muted-foreground/0 transition-colors group-hover:text-muted-foreground"
+                    />
                 </div>
+                <p
+                    class="mt-3 text-2xl leading-none font-semibold tabular-nums"
+                    :class="
+                        card.count > 0 ? card.text : 'text-muted-foreground'
+                    "
+                >
+                    {{ card.count }}
+                </p>
+                <p class="mt-1.5 truncate text-xs text-muted-foreground">
+                    {{ card.label }}
+                </p>
             </button>
         </div>
 
