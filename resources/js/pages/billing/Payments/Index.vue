@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Plus } from '@lucide/vue';
+import { AlertTriangle, Plus } from '@lucide/vue';
 import { reactive } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -106,12 +106,20 @@ const applyFilter = (page = 1) => {
                     共 {{ payments.total }} 笔
                 </p>
             </div>
-            <Link href="/admin/billing/payments/create">
-                <Button size="sm">
-                    <Plus class="mr-2 h-4 w-4" />
-                    新建缴费
-                </Button>
-            </Link>
+            <div class="flex items-center gap-2">
+                <Link href="/admin/billing/overdue">
+                    <Button variant="outline" size="sm">
+                        <AlertTriangle class="mr-2 h-4 w-4 text-amber-500" />
+                        欠费名单
+                    </Button>
+                </Link>
+                <Link href="/admin/billing/payments/create">
+                    <Button size="sm">
+                        <Plus class="mr-2 h-4 w-4" />
+                        新建缴费
+                    </Button>
+                </Link>
+            </div>
         </div>
 
         <Card>

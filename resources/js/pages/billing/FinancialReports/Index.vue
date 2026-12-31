@@ -15,6 +15,7 @@ import {
 import { TrendingUp } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import { Bar, Line, Pie } from 'vue-chartjs';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
@@ -223,7 +224,7 @@ const pieChartOptions = {
                 </h1>
                 <p class="text-sm text-muted-foreground">{{ periodLabel }}</p>
             </div>
-            <div class="flex flex-wrap gap-3">
+            <div class="flex flex-wrap items-center gap-3">
                 <Input
                     v-model="dateFrom"
                     type="date"
@@ -236,6 +237,12 @@ const pieChartOptions = {
                     class="w-40"
                     placeholder="结束日期"
                 />
+                <Link href="/admin/billing/reconciliations">
+                    <Button variant="outline" size="sm">财务对账</Button>
+                </Link>
+                <Link href="/admin/billing/cash-daily">
+                    <Button variant="outline" size="sm">收费日报</Button>
+                </Link>
             </div>
         </div>
 

@@ -58,8 +58,13 @@ watch(
 </script>
 
 <template>
-    <SidebarGroup class="px-2 py-1">
-        <SidebarGroupLabel v-if="label && !collapsible">
+    <SidebarGroup
+        class="gap-0 px-2 py-1 [&:first-child]:pb-0 [&:not(:first-child)]:pt-2 [&:not(:first-child)]:pb-1"
+    >
+        <SidebarGroupLabel
+            v-if="label && !collapsible"
+            class="text-[11px] font-medium tracking-widest text-muted-foreground/60"
+        >
             {{ label }}
         </SidebarGroupLabel>
         <SidebarMenu>

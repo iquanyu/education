@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     MoreHorizontal,
     Pencil,
@@ -268,9 +268,14 @@ const confirmDelete = () => {
                                 v-for="teacher in teachers.data"
                                 :key="teacher.id"
                             >
-                                <TableCell class="font-medium">{{
-                                    teacher.name
-                                }}</TableCell>
+                                <TableCell class="font-medium">
+                                    <Link
+                                        :href="`/admin/teachers/${teacher.id}`"
+                                        class="hover:underline"
+                                    >
+                                        {{ teacher.name }}
+                                    </Link>
+                                </TableCell>
                                 <TableCell>{{
                                     teacher.phone || '-'
                                 }}</TableCell>

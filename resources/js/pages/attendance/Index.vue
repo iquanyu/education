@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { AlertCircle, CheckCircle2, PauseCircle } from '@lucide/vue';
+import { AlertCircle, CheckCircle2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -129,15 +129,76 @@ const openDay = async (date: string) => {
     }
 };
 
+// ---- 班级配色：每个班级稳定分配一种颜色（classId 取模），状态以角标表达 ----
+const classPalette: { bar: string; bg: string; text: string }[] = [
+    {
+        bar: 'bg-rose-400',
+        bg: 'bg-rose-50 dark:bg-rose-950/40',
+        text: 'text-rose-700 dark:text-rose-300',
+    },
+    {
+        bar: 'bg-blue-400',
+        bg: 'bg-blue-50 dark:bg-blue-950/40',
+        text: 'text-blue-700 dark:text-blue-300',
+    },
+    {
+        bar: 'bg-amber-400',
+        bg: 'bg-amber-50 dark:bg-amber-950/40',
+        text: 'text-amber-700 dark:text-amber-300',
+    },
+    {
+        bar: 'bg-emerald-400',
+        bg: 'bg-emerald-50 dark:bg-emerald-950/40',
+        text: 'text-emerald-700 dark:text-emerald-300',
+    },
+    {
+        bar: 'bg-violet-400',
+        bg: 'bg-violet-50 dark:bg-violet-950/40',
+        text: 'text-violet-700 dark:text-violet-300',
+    },
+    {
+        bar: 'bg-cyan-400',
+        bg: 'bg-cyan-50 dark:bg-cyan-950/40',
+        text: 'text-cyan-700 dark:text-cyan-300',
+    },
+    {
+        bar: 'bg-pink-400',
+        bg: 'bg-pink-50 dark:bg-pink-950/40',
+        text: 'text-pink-700 dark:text-pink-300',
+    },
+    {
+        bar: 'bg-teal-400',
+        bg: 'bg-teal-50 dark:bg-teal-950/40',
+        text: 'text-teal-700 dark:text-teal-300',
+    },
+];
+
+const classColor = (classId: number) =>
+    classPalette[classId % classPalette.length]!;
+
 const entryTone = (entry: CalendarEntry): string => {
-    if (entry.suspended)
-        return 'border-muted bg-muted/40 text-muted-foreground';
-    if (entry.finished)
-        return 'border-transparent bg-muted/30 text-muted-foreground';
-    if (entry.hasAttendance)
-        return 'border-emerald-200 bg-emerald-50 text-emerald-800';
-    return 'border-amber-200 bg-amber-50 text-amber-800';
+    if (entry.suspended) return 'bg-muted/40 text-muted-foreground';
+    if (entry.finished) return 'bg-muted/30 text-muted-foreground';
+
+    return `${classColor(entry.classId).bg} ${classColor(entry.classId).text}`;
 };
+
+// 本月出现过的班级（图例用，按 classId 排序稳定顺序）
+const legendClasses = computed(() => {
+    const map = new Map<number, { classId: number; className: string }>();
+    for (const entries of Object.values(props.calendar)) {
+        for (const entry of entries) {
+            if (!map.has(entry.classId)) {
+                map.set(entry.classId, {
+                    classId: entry.classId,
+                    className: entry.className,
+                });
+            }
+        }
+    }
+
+    return [...map.values()].sort((a, b) => a.classId - b.classId);
+});
 </script>
 
 <template>
@@ -228,12 +289,28 @@ const entryTone = (entry: CalendarEntry): string => {
                                     ).slice(0, 3)"
                                     :key="entry.classId"
                                     type="button"
-                                    class="block w-full truncate rounded border px-1 py-0.5 text-left text-[11px] leading-tight sm:text-xs"
+                                    class="relative block w-full truncate rounded border border-transparent py-0.5 pr-1 pl-2.5 text-left text-[11px] leading-tight sm:text-xs"
                                     :class="entryTone(entry)"
                                     :title="`${entry.courseName} · ${entry.className}${entry.teacherName ? ' · ' + entry.teacherName : ''}`"
                                     @click="openDay(date)"
                                 >
+                                    <span
+                                        class="absolute top-1 bottom-1 left-0.5 w-1 rounded-full"
+                                        :class="
+                                            entry.suspended || entry.finished
+                                                ? 'bg-muted-foreground/40'
+                                                : classColor(entry.classId).bar
+                                        "
+                                    />
                                     {{ entry.className }}
+                                    <CheckCircle2
+                                        v-if="
+                                            entry.hasAttendance &&
+                                            !entry.finished &&
+                                            !entry.suspended
+                                        "
+                                        class="ml-0.5 inline size-3 align-[-2px] text-emerald-600"
+                                    />
                                 </button>
                                 <p
                                     v-if="(calendar[date] ?? []).length > 3"
@@ -247,22 +324,33 @@ const entryTone = (entry: CalendarEntry): string => {
                     </div>
                 </div>
 
-                <!-- 图例 -->
+                <!-- 班级图例 -->
                 <div
-                    class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
+                    v-if="legendClasses.length > 0"
+                    class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs"
+                >
+                    <span
+                        v-for="cls in legendClasses"
+                        :key="cls.classId"
+                        class="flex items-center gap-1.5 text-muted-foreground"
+                    >
+                        <span
+                            class="size-2.5 rounded-full"
+                            :class="classColor(cls.classId).bar"
+                        />
+                        {{ cls.className }}
+                    </span>
+                </div>
+
+                <!-- 状态图例 -->
+                <div
+                    class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
                 >
                     <span class="flex items-center gap-1">
                         <CheckCircle2 class="size-3.5 text-emerald-600" />
                         已打卡
                     </span>
-                    <span class="flex items-center gap-1">
-                        <AlertCircle class="size-3.5 text-amber-600" /> 待点名
-                    </span>
-                    <span class="flex items-center gap-1">
-                        <PauseCircle class="size-3.5 text-muted-foreground" />
-                        停课区间（只读）
-                    </span>
-                    <span>灰底 = 已结课（历史）</span>
+                    <span>灰底 = 停课区间 / 已结课（历史）</span>
                 </div>
             </CardContent>
         </Card>

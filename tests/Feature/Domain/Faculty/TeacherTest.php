@@ -1,7 +1,9 @@
 <?php
 
 use App\Domain\Access\Data\UserRole;
+use App\Domain\Catalog\Models\Course;
 use App\Domain\Faculty\Models\Teacher;
+use App\Domain\Scheduling\Models\CourseClass;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
@@ -14,6 +16,60 @@ beforeEach(function () {
 
 test('admin 访问教师管理页', function () {
     $this->actingAs($this->admin)->get('/admin/teachers')->assertOk();
+});
+
+test('教师详情页：档案 + 任教班级 + 统计', function () {
+    $teacher = Teacher::create([
+        'name' => '张老师',
+        'phone' => '13100009999',
+        'email' => 'zhang@example.com',
+        'title' => '高级教师',
+        'bio' => '作文教学十年',
+        'status' => 'active',
+    ]);
+
+    $course = Course::create([
+        'name' => '详情测试课程',
+        'is_enrollable' => true,
+    ]);
+    CourseClass::create([
+        'course_id' => $course->id,
+        'teacher_id' => $teacher->id,
+        'name' => '详情测试班级',
+        'start_time' => '09:00',
+        'end_time' => '10:30',
+        'max_students' => 10,
+        'class_dates' => ['2026-09-01', '2026-09-08'],
+        'status' => 'active',
+    ]);
+
+    $response = $this->actingAs($this->admin)
+        ->get("/admin/teachers/{$teacher->id}")
+        ->assertOk();
+
+    $response->assertInertia(
+        fn ($page) => $page
+            ->where('teacher.name', '张老师')
+            ->where('teacher.title', '高级教师')
+            ->where('statusLabel', '在职')
+            ->has('classes', 1)
+            ->where('classes.0.name', '详情测试班级')
+            ->where('classes.0.course_name', '详情测试课程')
+            ->where('classes.0.lesson_count', 2)
+            ->where('classes.0.status_label', '开课中')
+            ->where('stats.active_classes', 1)
+            ->where('stats.total_classes', 1)
+            ->where('stats.total_lessons', 2),
+    );
+});
+
+test('teacher 角色访问教师详情页 403', function () {
+    $teacherUser = User::factory()->role(UserRole::Teacher)->create();
+    $teacher = Teacher::create(['name' => '李老师', 'status' => 'active']);
+
+    $this->actingAs($teacherUser)
+        ->get("/admin/teachers/{$teacher->id}")
+        ->assertForbidden();
 });
 
 test('teacher 角色访问教师管理页 403', function () {

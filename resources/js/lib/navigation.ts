@@ -1,5 +1,4 @@
 import {
-    AlertTriangle,
     Bell,
     BookOpen,
     Building2,
@@ -12,7 +11,6 @@ import {
     HeartPulse,
     LayoutGrid,
     Lightbulb,
-    Landmark,
     MapPin,
     ScrollText,
     Settings,
@@ -20,7 +18,6 @@ import {
     TrendingUp,
     UserCheck,
     Users,
-    Wallet,
 } from '@lucide/vue';
 import type { LucideIcon } from '@lucide/vue';
 import { dashboard } from '@/routes';
@@ -71,21 +68,6 @@ export const navigationGroups = (canManageOperations: boolean): NavGroup[] => [
                           title: '缴费记录',
                           href: '/admin/billing/payments',
                           icon: CreditCard,
-                      },
-                      {
-                          title: '欠费名单',
-                          href: '/admin/billing/overdue',
-                          icon: AlertTriangle,
-                      },
-                      {
-                          title: '财务对账',
-                          href: '/admin/billing/reconciliations',
-                          icon: Landmark,
-                      },
-                      {
-                          title: '收费日报',
-                          href: '/admin/billing/cash-daily',
-                          icon: Wallet,
                       },
                       {
                           title: '财务报表',
