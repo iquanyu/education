@@ -10,6 +10,7 @@ import {
 import { computed } from 'vue';
 import { Line, Bar } from 'vue-chartjs';
 import {
+    BarElement,
     CategoryScale,
     Chart as ChartJS,
     Filler,
@@ -30,6 +31,7 @@ ChartJS.register(
     LinearScale,
     PointElement,
     LineElement,
+    BarElement,
     Filler,
     Tooltip,
     Legend,
