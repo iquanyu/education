@@ -22,16 +22,21 @@ import {
     Users,
     Wallet,
 } from '@lucide/vue';
+import type { LucideIcon } from '@lucide/vue';
 import { dashboard } from '@/routes';
 import type { NavItem } from '@/types';
 
 export type NavGroup = {
     title: string;
     items: NavItem[];
+    /** 折叠组（低频入口）：默认收起，当前路由命中组内入口时自动展开 */
+    collapsible?: boolean;
+    /** 折叠组触发按钮的图标（图标轨道模式也依赖它） */
+    icon?: LucideIcon;
 };
 
 /**
- * 侧边栏分组导航（扁平结构，分组标签代替二级折叠菜单）。
+ * 侧边栏分组导航：高频组（工作台/教学/财务）扁平常开，低频组（基础数据/运营）默认折叠。
  * 供 AppSidebar 与 CommandPalette 共用。
  */
 export const navigationGroups = (canManageOperations: boolean): NavGroup[] => [
@@ -91,6 +96,8 @@ export const navigationGroups = (canManageOperations: boolean): NavGroup[] => [
               },
               {
                   title: '基础数据',
+                  collapsible: true,
+                  icon: Building2,
                   items: [
                       {
                           title: '学校管理',
@@ -116,6 +123,8 @@ export const navigationGroups = (canManageOperations: boolean): NavGroup[] => [
               },
               {
                   title: '运营',
+                  collapsible: true,
+                  icon: Settings,
                   items: [
                       {
                           title: '学员健康度',

@@ -51,6 +51,8 @@ const footerNavItems: NavItem[] = [];
                 :key="group.title"
                 :label="group.title"
                 :items="group.items"
+                :collapsible="group.collapsible"
+                :icon="group.icon"
             />
         </SidebarContent>
 
