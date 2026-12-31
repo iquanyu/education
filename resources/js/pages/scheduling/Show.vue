@@ -1078,6 +1078,7 @@ const submitSubstitution = () => {
             :course-id="courseClass.courseId"
             :course-name="courseClass.courseName"
             :payments="classPayments"
+            :roster="roster"
             :can-manage-operations="canManageOperations"
         />
 

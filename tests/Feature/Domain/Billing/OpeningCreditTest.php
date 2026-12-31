@@ -5,6 +5,8 @@ use App\Domain\Billing\Data\LedgerType;
 use App\Domain\Billing\Models\Payment;
 use App\Domain\Billing\Models\StudentCreditLedger;
 use App\Domain\Billing\Services\CreditLedgerService;
+use App\Domain\Billing\Services\OpeningCreditService;
+use App\Domain\Billing\Services\PaymentService;
 use App\Domain\Catalog\Models\Course;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
@@ -228,4 +230,106 @@ test('opening credit amount mode with remainder appends remark', function () {
         ->and((float) $payment->final_amount)->toBe(300.0)
         ->and($payment->remark)->toContain('余数 20')
         ->and($payment->remark)->toContain('余数留痕');
+});
+
+/**
+ * 结课场景基座：179 期镜像——课程 finished、报名 finished、余额负（欠费）。
+ *
+ * @return array{student: Student, class: CourseClass, course: Course}
+ */
+function openingFinishedSetup(int $balance = -31): array
+{
+    $setup = openingCarrySetup($balance);
+    ['student' => $student, 'class' => $class, 'course' => $course] = $setup;
+
+    $course->update(['status' => 'finished']);
+    DB::table('enrollments')
+        ->where('student_id', $student->id)
+        ->where('course_class_id', $class->id)
+        ->update(['status' => 'finished']);
+
+    return $setup;
+}
+
+test('结课课程欠费学员可补录抵欠，挂在历史报名班级', function () {
+    ['student' => $student, 'class' => $class, 'course' => $course] = openingFinishedSetup(-31);
+
+    actingAs($this->admin)
+        ->post("/admin/billing/students/{$student->id}/opening-credit", [
+            'mode' => 'lessons',
+            'course_id' => $course->id,
+            'lessons' => 1,
+            'remark' => '上期剩余1节',
+            'payment_date' => '2027-01-01',
+        ])->assertRedirect();
+
+    expect(DB::table('payments')->where([
+        'student_id' => $student->id,
+        'course_class_id' => $class->id,
+        'payment_method' => 'carry',
+        'lessons_purchased' => 1,
+        'final_amount' => 40,
+        'status' => 'paid',
+    ])->exists())->toBeTrue()
+        ->and(app(CreditLedgerService::class)->balanceFor($student->id, $course->id))->toBe(-30);
+});
+
+test('结课课程补录超过欠费被拒', function () {
+    ['student' => $student, 'course' => $course] = openingFinishedSetup(-31);
+
+    actingAs($this->admin)
+        ->post("/admin/billing/students/{$student->id}/opening-credit", [
+            'mode' => 'lessons',
+            'course_id' => $course->id,
+            'lessons' => 32,
+            'remark' => '上期剩余',
+            'payment_date' => '2027-01-01',
+        ])->assertInvalid(['lessons']);
+
+    expect(app(CreditLedgerService::class)->balanceFor($student->id, $course->id))->toBe(-31);
+});
+
+test('结课课程无欠费学员不能补录', function () {
+    ['student' => $student, 'course' => $course] = openingFinishedSetup(0);
+
+    actingAs($this->admin)
+        ->post("/admin/billing/students/{$student->id}/opening-credit", [
+            'mode' => 'lessons',
+            'course_id' => $course->id,
+            'lessons' => 1,
+            'remark' => '上期剩余',
+            'payment_date' => '2027-01-01',
+        ])->assertInvalid(['course']);
+});
+
+test('结课欠费学员补录遗留 + 实缴差额全链路归零', function () {
+    ['student' => $student, 'class' => $class, 'course' => $course] = openingFinishedSetup(-31);
+
+    // 补录上期遗留 1 节
+    app(OpeningCreditService::class)
+        ->storeByLessons($student, (int) $course->id, 1, '上期剩余1节', '2027-01-01', $this->admin);
+
+    // 实缴差额 30 节（房虹程场景：31 - 1 = 30 × 40 = 1200，微信）
+    app(PaymentService::class)->createPaidPayment([
+        'student_id' => (int) $student->id,
+        'course_class_id' => (int) $class->id,
+        'package_lessons' => 30,
+        'unit_price' => 40,
+        'payment_method' => 'wechat',
+        'payment_date' => '2027-01-01',
+        'billing_mode' => 'lessons',
+        'final_amount' => 1200,
+        'remark' => '结课欠费结清',
+        'transaction_no' => null,
+        'discount_rule_id' => null,
+    ], useLessonCredit: false, overrideAmount: true, actor: $this->admin);
+
+    expect(app(CreditLedgerService::class)->balanceFor($student->id, $course->id))->toBe(0);
+
+    // payment_status 归 paid（enum cast 列 value() 解包）
+    $raw = DB::table('enrollments')
+        ->where('student_id', $student->id)
+        ->where('course_class_id', $class->id)
+        ->value('payment_status');
+    expect($raw)->toBe('paid');
 });

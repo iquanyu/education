@@ -116,7 +116,7 @@ const dialogOpen = computed({
                 <p class="text-xs text-muted-foreground">
                     {{
                         courseName ? `课程：${courseName} · ` : ''
-                    }}补录计入已缴覆盖、不计今日现金、不可退现金。
+                    }}补录计入已缴覆盖、金额计可退、不计今日现金实收。
                 </p>
 
                 <div class="space-y-2">
@@ -217,6 +217,9 @@ const dialogOpen = computed({
                     />
                     <p v-if="errors.remark" class="text-xs text-destructive">
                         {{ errors.remark }}
+                    </p>
+                    <p v-if="errors.course" class="text-xs text-destructive">
+                        {{ errors.course }}
                     </p>
                     <p v-if="errors.course_id" class="text-xs text-destructive">
                         {{ errors.course_id }}

@@ -20,6 +20,7 @@ const props = defineProps<{
     courseId: number;
     courseName: string;
     payments: PaymentListEntry[];
+    roster: { studentId: number; studentName: string }[];
     canManageOperations: boolean;
 }>();
 
@@ -135,17 +136,10 @@ const methodBadgeClass: Record<string, string> = {
                 :course-id="courseId"
                 :course-name="courseName"
                 :students="
-                    payments
-                        .filter(
-                            (payment, index, self) =>
-                                self.findIndex(
-                                    (p) => p.student.id === payment.student.id,
-                                ) === index,
-                        )
-                        .map((payment) => ({
-                            id: payment.student.id,
-                            name: payment.student.name,
-                        }))
+                    roster.map((entry) => ({
+                        id: entry.studentId,
+                        name: entry.studentName,
+                    }))
                 "
             />
         </CardContent>
