@@ -67,7 +67,9 @@ class OverdueQuery
                 DB::raw('COALESCE(student_course_credits.lesson_credit, 0) as lesson_credit'),
                 DB::raw('COALESCE(SUM(payments.final_amount), 0) as paid_amount'),
             )
-            ->where('enrollments.status', 'active')
+            // 含 finished 报名：课程结课不代收欠课（先清账再结课），欠款随人走
+            // 留在负余额/逾期分期上继续催缴——老仓学员结课决策同口径
+            ->whereIn('enrollments.status', ['active', 'finished'])
             ->where(function ($q): void {
                 $q->where('enrollments.payment_status', 'overdue')
                     ->orWhereRaw('COALESCE(student_course_credits.lesson_credit, 0) < 0')

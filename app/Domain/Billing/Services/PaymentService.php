@@ -92,9 +92,16 @@ class PaymentService
             ->findOrFail((int) $validated['course_class_id']);
 
         if ($courseClass->course->status === CourseStatus::Finished) {
-            throw ValidationException::withMessages([
-                'course_class_id' => '课程已结课，不能再缴费',
-            ]);
+            // 定向放宽：课程结课时的欠课结算单不代收（先清账再结课，老仓
+            // 学员结课口径），结课后欠款留在课次账负余额走欠费名单催缴——
+            // 仅允许「结清欠课」的收款（anchorQuote 对结课班级自然算出欠课）
+            $owedLessons = max(0, -$this->credits->balanceFor($student->id, (int) $courseClass->course_id));
+
+            if ($owedLessons === 0) {
+                throw ValidationException::withMessages([
+                    'course_class_id' => '课程已结课，不能再缴费',
+                ]);
+            }
         }
 
         // 有未结清月缴计划禁止整期缴清（老仓同款防线）

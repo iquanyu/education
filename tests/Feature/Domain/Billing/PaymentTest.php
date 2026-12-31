@@ -466,3 +466,53 @@ test('payments show page renders detail', function () {
             ->where('payment.final_amount', 1000)
             ->where('payment.student.name', '课次账单学员'));
 });
+
+test('课程结课后欠课可从缴费页收口：仅允许结清欠款，零余额仍拒', function () {
+    ['student' => $student, 'class' => $class, 'course' => $course] = lessonBillingSetup();
+
+    // 制造欠课：负余额 3 节（已上未付；applyDelta 不允许负余额，直接落账）
+    seedCourseCredit($student, $course->id, -3);
+
+    // 课程结课
+    $course->update(['status' => 'finished']);
+
+    // 零欠款学员（余额为正）在结课课程缴费仍被拒
+    $student2 = Student::create(['name' => '结课余额学员', 'parent_name' => 'p', 'parent_phone' => '13100002222']);
+    DB::table('enrollments')->insert([
+        'course_class_id' => $class->id, 'course_id' => $course->id, 'student_id' => $student2->id,
+        'status' => 'finished', 'payment_status' => 'paid',
+        'enrolled_at' => '2026-09-01', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    app(CreditLedgerService::class)->applyDelta(
+        $student2, LedgerType::Opening, 5, $course->id, ['courseClassId' => $class->id],
+    );
+
+    storePayment($student2, $class, ['package_lessons' => 5])->assertSessionHasErrors('course_class_id');
+
+    // 欠课学员可收口：3 节 × ¥50 = ¥150，余额归零
+    storePayment($student, $class, ['package_lessons' => 3])->assertRedirect();
+
+    $payment = Payment::query()->where('student_id', $student->id)->sole();
+    expect((float) $payment->final_amount)->toBe(150.0)
+        ->and($payment->lessons_purchased)->toBe(3)
+        ->and(app(CreditLedgerService::class)->balanceFor($student->id, $course->id))->toBe(0);
+});
+
+test('欠费名单含结课报名学员：结课欠款随人走', function () {
+    ['student' => $student, 'class' => $class, 'course' => $course] = lessonBillingSetup();
+
+    // 欠课 3 节 + 报名 finished（课程结课结算后状态）
+    seedCourseCredit($student, $course->id, -3);
+    DB::table('enrollments')
+        ->where('student_id', $student->id)
+        ->update(['status' => 'finished', 'payment_status' => 'overdue']);
+
+    actingAs($this->admin)
+        ->get('/admin/billing/overdue')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('billing/Overdue/Index')
+            ->has('overdue', 1)
+            ->where('overdue.0.student_name', '课次账单学员')
+            ->where('overdue.0.lesson_credit', -3));
+});
