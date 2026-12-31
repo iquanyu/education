@@ -389,7 +389,7 @@ const attendanceCategories = computed(() => [
                         <Link :href="cls.attendance_url">
                             <span
                                 v-if="cls.needs_attendance"
-                                class="rounded bg-red-100 px-2 py-1 text-xs text-red-700"
+                                class="rounded bg-red-100 px-2 py-1 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-400"
                             >
                                 待点名<template v-if="cls.not_marked_count > 0">
                                     （缺
@@ -398,7 +398,7 @@ const attendanceCategories = computed(() => [
                             </span>
                             <span
                                 v-else
-                                class="rounded bg-emerald-100 px-2 py-1 text-xs text-emerald-700"
+                                class="rounded bg-emerald-100 px-2 py-1 text-xs text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400"
                             >
                                 已点名
                             </span>

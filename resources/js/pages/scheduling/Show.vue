@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     ArrowRightLeft,
     BadgeCheck,
     CalendarDays,
     ClipboardCheck,
-    DoorOpen,
     History,
     Pause,
     Play,
@@ -18,7 +17,6 @@ import {
     UserPlus,
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
-import { usePage } from '@inertiajs/vue3';
 import AttendanceTab from '@/components/attendance/AttendanceTab.vue';
 import PaymentsTab from '@/components/billing/PaymentsTab.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
@@ -253,22 +251,25 @@ const capacityLabel = computed(() =>
 );
 
 const statusBadgeClass: Record<string, string> = {
-    active: 'bg-emerald-100 text-emerald-700',
-    inactive: 'bg-amber-100 text-amber-700',
+    active: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400',
+    inactive:
+        'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400',
     finished: 'bg-muted text-muted-foreground',
 };
 
 const rosterStatusBadgeClass: Record<string, string> = {
-    active: 'bg-emerald-100 text-emerald-700',
-    finished: 'bg-blue-100 text-blue-700',
+    active: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400',
+    finished:
+        'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400',
     dropped: 'bg-muted text-muted-foreground',
 };
 
 const paymentBadgeClass: Record<string, string> = {
-    trial: 'bg-amber-100 text-amber-700',
-    pending_payment: 'bg-orange-100 text-orange-700',
-    paid: 'bg-emerald-100 text-emerald-700',
-    overdue: 'bg-red-100 text-red-700',
+    trial: 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400',
+    pending_payment:
+        'bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-400',
+    paid: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400',
+    overdue: 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-400',
 };
 
 // ---- 报名/试听对话框 ----
@@ -832,7 +833,7 @@ const submitSubstitution = () => {
                         class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-sm"
                         :class="
                             s.endedOn === null
-                                ? 'border-amber-200 bg-amber-50'
+                                ? 'border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30'
                                 : 'bg-muted/40'
                         "
                     >
@@ -841,7 +842,7 @@ const submitSubstitution = () => {
                         </span>
                         <span
                             v-if="s.endedOn === null"
-                            class="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-700"
+                            class="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-700 dark:bg-amber-950/50 dark:text-amber-400"
                         >
                             停课中
                         </span>
@@ -914,6 +915,13 @@ const submitSubstitution = () => {
                                             ? `（${entry.dropReason}）`
                                             : ''
                                     }}
+                                </div>
+                                <div
+                                    v-if="entry.remark"
+                                    class="truncate text-xs text-muted-foreground/70"
+                                    :title="entry.remark"
+                                >
+                                    备注：{{ entry.remark }}
                                 </div>
                             </TableCell>
                             <TableCell>

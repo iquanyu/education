@@ -103,3 +103,8 @@ class StudentListDto
         );
     }
 }
+
+/**
+ * 学员详情 DTO（#[Sensitive] PII：手机号打码 / 其余敏感项置 null）。
+ * 与列表行 DTO 同口径，Controller show() 出参统一过 DtoRedactor。
+ */

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Faculty;
 
 use App\Domain\Access\Services\DtoRedactor;
+use App\Domain\Enrollment\Data\EnrollmentStatus;
 use App\Domain\Faculty\Data\TeacherStatus;
 use App\Domain\Faculty\Models\Teacher;
 use App\Domain\Faculty\Query\TeacherListDto;
@@ -53,6 +54,8 @@ class TeacherController extends Controller
         $classes = CourseClass::query()
             ->where('teacher_id', $teacher->id)
             ->with('course:id,name')
+            ->withCount(['enrollments as active_enrollment_count' => fn ($q) => $q
+                ->where('status', EnrollmentStatus::Active)])
             ->orderByDesc('id')
             ->get();
 
@@ -69,6 +72,8 @@ class TeacherController extends Controller
             },
             'classes' => $classes->map(function (CourseClass $class): array {
                 $dates = $class->class_dates;
+                /** @var int $activeCount */
+                $activeCount = $class->active_enrollment_count;
 
                 return [
                     'id' => $class->id,
@@ -81,7 +86,7 @@ class TeacherController extends Controller
                     'lesson_count' => count($dates),
                     'status' => $class->status->value,
                     'status_label' => $class->status->label(),
-                    'enrollment_count' => $class->activeEnrollmentCount(),
+                    'enrollment_count' => $activeCount,
                 ];
             })->all(),
             'stats' => [

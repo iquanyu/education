@@ -100,8 +100,11 @@ class DashboardService
             ->where('status', EnrollmentStatus::Active)
             ->select('student_id');
 
-        if ($user->teacher !== null) {
-            $query->whereHas('courseClass', fn ($q) => $q->where('teacher_id', $user->teacher->id));
+        if (! $user->canManageOperations()) {
+            // teacher 角色：按任教班级收窄；无教师档案 fail-closed 空集
+            $teacherId = $user->teacher?->id;
+            $query->when($teacherId === null, fn ($q) => $q->whereRaw('1 = 0'))
+                ->whereHas('courseClass', fn ($q) => $q->where('teacher_id', $teacherId));
         }
 
         return array_values(
@@ -129,8 +132,10 @@ class DashboardService
             ->where('status', EnrollmentStatus::Active)
             ->whereIn('payment_status', array_map(fn ($s) => $s->value, $statuses));
 
-        if ($user->teacher !== null) {
-            $query->whereHas('courseClass', fn ($q) => $q->where('teacher_id', $user->teacher->id));
+        if (! $user->canManageOperations()) {
+            $teacherId = $user->teacher?->id;
+            $query->when($teacherId === null, fn ($q) => $q->whereRaw('1 = 0'))
+                ->whereHas('courseClass', fn ($q) => $q->where('teacher_id', $teacherId));
         }
 
         return $query->count();
@@ -260,8 +265,10 @@ class DashboardService
         $query = AttendanceRecord::query()
             ->whereBetween('class_date', [$monthStart, $monthEnd]);
 
-        if ($user->teacher !== null) {
-            $query->whereHas('courseClass', fn ($q) => $q->where('teacher_id', $user->teacher->id));
+        if (! $user->canManageOperations()) {
+            $teacherId = $user->teacher?->id;
+            $query->when($teacherId === null, fn ($q) => $q->whereRaw('1 = 0'))
+                ->whereHas('courseClass', fn ($q) => $q->where('teacher_id', $teacherId));
         }
 
         $records = $query->get(['status']);
@@ -309,8 +316,10 @@ class DashboardService
             ->with(['course:id,name', 'teacher:id,name', 'classroom:id,name'])
             ->where('status', 'active');
 
-        if ($user->teacher !== null) {
-            $query->where('teacher_id', $user->teacher->id);
+        if (! $user->canManageOperations()) {
+            $teacherId = $user->teacher?->id;
+            $query->when($teacherId === null, fn ($q) => $q->whereRaw('1 = 0'))
+                ->where('teacher_id', $teacherId);
         }
 
         return $query;

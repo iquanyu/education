@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { BookOpen, GraduationCap, History, User } from '@lucide/vue';
+import { ArrowLeft, BookOpen, GraduationCap, History, User } from '@lucide/vue';
 import {
     CategoryScale,
     Chart as ChartJS,
@@ -273,7 +273,10 @@ const profileRows = computed(() => [
                 </div>
             </div>
             <Link href="/admin/students">
-                <Button variant="outline" size="sm">返回列表</Button>
+                <Button variant="outline" size="sm">
+                    <ArrowLeft class="mr-2 h-4 w-4" />
+                    返回学员列表
+                </Button>
             </Link>
         </div>
 
@@ -283,7 +286,10 @@ const profileRows = computed(() => [
         >
             <div class="bg-card p-3.5">
                 <p class="text-xs text-muted-foreground">剩余课次</p>
-                <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                <p
+                    class="mt-0.5 text-lg font-semibold tabular-nums"
+                    :class="totalCredit < 0 ? 'text-red-600' : ''"
+                >
                     {{ totalCredit }}
                     <span class="text-xs font-normal text-muted-foreground">
                         节
@@ -298,7 +304,12 @@ const profileRows = computed(() => [
                         :key="credit.course_id"
                     >
                         {{ index > 0 ? ' · ' : '' }}{{ credit.course_name }}
-                        {{ credit.lesson_credit }}
+                        <span
+                            :class="
+                                credit.lesson_credit < 0 ? 'text-red-600' : ''
+                            "
+                            >{{ credit.lesson_credit }}</span
+                        >
                     </span>
                 </p>
             </div>
@@ -510,7 +521,7 @@ const profileRows = computed(() => [
                                     :class="
                                         enrollment.status_value === 'dropped'
                                             ? 'bg-muted text-muted-foreground'
-                                            : 'bg-blue-100 text-blue-700'
+                                            : 'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-400'
                                     "
                                 >
                                     {{ enrollment.status }}

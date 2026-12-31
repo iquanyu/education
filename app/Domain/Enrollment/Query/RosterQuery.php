@@ -7,7 +7,6 @@ use App\Domain\Enrollment\Data\EnrollmentStatus;
 use App\Domain\Enrollment\Data\PaymentStatus;
 use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Scheduling\Models\CourseClass;
-use App\Domain\Student\Models\Student;
 use Illuminate\Support\Collection;
 
 /**
@@ -27,20 +26,6 @@ class RosterQuery
             ->with(['student:id,name,grade,gender,parent_name,parent_phone'])
             ->orderByRaw('case when status = "active" then 0 else 1 end')
             ->orderBy('student_id')
-            ->get()
-            ->map(fn (Enrollment $enrollment) => RosterEntryDto::from($enrollment));
-    }
-
-    /**
-     * 学员的全部报名（学员详情用，Phase 3+ 接线）。
-     *
-     * @return Collection<int, RosterEntryDto>
-     */
-    public function forStudent(Student $student): Collection
-    {
-        return Enrollment::query()
-            ->where('student_id', $student->id)
-            ->orderByDesc('id')
             ->get()
             ->map(fn (Enrollment $enrollment) => RosterEntryDto::from($enrollment));
     }

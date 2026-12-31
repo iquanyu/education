@@ -21,7 +21,10 @@ class GlobalSearchController extends Controller
 {
     public function __invoke(Request $request): JsonResponse
     {
-        $query = trim((string) $request->string('q'));
+        $this->authorize('viewAny', Student::class);
+
+        // LIKE 关键字转义（% / _ / \），防全表扫描式通配
+        $query = addcslashes(trim((string) $request->string('q')), '%_\\');
 
         if (mb_strlen($query) === 0) {
             return response()->json(['results' => []]);
@@ -29,11 +32,13 @@ class GlobalSearchController extends Controller
 
         $user = $request->user();
         $isTeacher = $user->roleEnum() === UserRole::Teacher;
+        // teacher 无教师档案：fail-closed 空结果，而非退化为全量
         $teacherId = $isTeacher ? $user->teacher?->id : null;
+        $noTeacherScope = $isTeacher && $teacherId === null;
 
         $results = [
-            ...$this->searchStudents($query, $isTeacher, $teacherId),
-            ...$this->searchClasses($query, $isTeacher, $teacherId),
+            ...$this->searchStudents($query, $isTeacher, $teacherId, $noTeacherScope),
+            ...$this->searchClasses($query, $isTeacher, $teacherId, $noTeacherScope),
             ...$this->searchCourses($query),
         ];
 
@@ -43,9 +48,13 @@ class GlobalSearchController extends Controller
     /**
      * @return array<int, array{type: string, id: int, title: string, subtitle: string, href: string}>
      */
-    private function searchStudents(string $query, bool $isTeacher, ?int $teacherId): array
+    private function searchStudents(string $query, bool $isTeacher, ?int $teacherId, bool $noTeacherScope): array
     {
         $students = Student::query()
+            ->when(
+                $noTeacherScope,
+                fn ($q) => $q->whereRaw('1 = 0'),
+            )
             ->when(
                 $isTeacher && $teacherId !== null,
                 fn ($q) => $q->whereExists(
@@ -86,9 +95,13 @@ class GlobalSearchController extends Controller
     /**
      * @return array<int, array{type: string, id: int, title: string, subtitle: string, href: string}>
      */
-    private function searchClasses(string $query, bool $isTeacher, ?int $teacherId): array
+    private function searchClasses(string $query, bool $isTeacher, ?int $teacherId, bool $noTeacherScope): array
     {
         return CourseClass::query()
+            ->when(
+                $noTeacherScope,
+                fn ($q) => $q->whereRaw('1 = 0'),
+            )
             ->when(
                 $isTeacher && $teacherId !== null,
                 fn ($q) => $q->where('teacher_id', $teacherId),

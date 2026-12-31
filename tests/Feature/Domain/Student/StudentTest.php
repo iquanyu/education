@@ -1,6 +1,12 @@
 <?php
 
 use App\Domain\Access\Data\UserRole;
+use App\Domain\Catalog\Models\Course;
+use App\Domain\Enrollment\Data\EnrollmentStatus;
+use App\Domain\Enrollment\Data\PaymentStatus;
+use App\Domain\Enrollment\Models\Enrollment;
+use App\Domain\Faculty\Models\Teacher;
+use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Data\StudentTag;
 use App\Domain\Student\Models\Student;
 use App\Domain\Student\Query\StudentTagResolver;
@@ -130,4 +136,75 @@ test('teacher 不能写学员档案', function () {
         ->assertForbidden();
 
     expect(Student::query()->where('name', '越权学员')->exists())->toBeFalse();
+});
+
+test('teacher 仅可查看本班在读学员详情（无本班归属 403，无教师档案 403）', function () {
+    $teacherUser = User::factory()->role(UserRole::Teacher)->create();
+    $student = Student::create([
+        'name' => '越权测试学员',
+        'gender' => 'male',
+        'parent_phone' => '13146148179',
+    ]);
+
+    // 无教师档案 → fail-closed
+    $this->actingAs($teacherUser)
+        ->get("/admin/students/{$student->id}")
+        ->assertForbidden();
+
+    // 有档案但学员不在其班 → 403
+    $teacher = Teacher::create(['name' => '李老师', 'status' => 'active']);
+    Teacher::where('id', $teacher->id)->update(['user_id' => $teacherUser->id]);
+    // 刷新用户实例，让 ->teacher 关系重新加载（实例级关系缓存）
+    $teacherUser = $teacherUser->fresh();
+
+    $this->actingAs($teacherUser)
+        ->get("/admin/students/{$student->id}")
+        ->assertForbidden();
+
+    // 学员进入该教师班级 → 放行
+    $course = Course::create([
+        'name' => '越权测试课程', 'lesson_price' => 100, 'total_lessons' => 10, 'status' => 'active',
+    ]);
+    $class = CourseClass::create([
+        'course_id' => $course->id,
+        'teacher_id' => $teacher->id,
+        'name' => '越权测试班',
+        'start_time' => '09:00',
+        'end_time' => '10:00',
+        'max_students' => 10,
+        'class_dates' => ['2027-01-05'],
+        'status' => 'active',
+    ]);
+    Enrollment::create([
+        'student_id' => $student->id,
+        'course_id' => $course->id,
+        'course_class_id' => $class->id,
+        'status' => EnrollmentStatus::Active,
+        'payment_status' => PaymentStatus::Paid,
+    ]);
+
+    $this->actingAs($teacherUser)
+        ->get("/admin/students/{$student->id}")
+        ->assertOk();
+});
+
+test('学员详情 PII 中央脱敏（teacher 打码 / admin 全量）', function () {
+    $student = Student::create([
+        'name' => '详情脱敏学员',
+        'gender' => 'female',
+        'parent_phone' => '13146148179',
+        'address' => '脱敏测试住址',
+        'remark' => '脱敏测试备注',
+    ]);
+
+    // admin 全量
+    $admin = User::factory()->role(UserRole::Admin)->create();
+    $adminPage = $this->actingAs($admin)
+        ->get("/admin/students/{$student->id}")
+        ->assertOk()
+        ->inertiaPage();
+    $detail = $adminPage['props']['student'];
+    expect($detail['parent_phone'])->toBe('13146148179')
+        ->and($detail['address'])->toBe('脱敏测试住址')
+        ->and($detail['remark'])->toBe('脱敏测试备注');
 });

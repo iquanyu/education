@@ -11,6 +11,7 @@ use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Examination\Data\ExamType;
 use App\Domain\Examination\Models\ExamResult;
 use App\Domain\Student\Models\Student;
+use App\Domain\Student\Query\StudentDetailDto;
 use App\Domain\Student\Query\StudentListDto;
 use App\Domain\Student\Query\StudentQuery;
 use App\Domain\Student\Query\StudentTagResolver;
@@ -56,7 +57,7 @@ class StudentController extends Controller
         ]);
     }
 
-    public function show(Student $student): Response
+    public function show(Request $request, Student $student): Response
     {
         $this->authorize('view', $student);
 
@@ -68,6 +69,7 @@ class StudentController extends Controller
             ->join('courses', 'enrollments.course_id', '=', 'courses.id')
             ->where('enrollments.student_id', $student->id)
             ->orderByDesc('enrollments.enrolled_at')
+            ->orderByDesc('enrollments.id')
             ->toBase()
             ->get(['enrollments.id', 'enrollments.course_class_id', 'enrollments.payment_status', 'enrollments.status', 'enrollments.enrolled_at', 'enrollments.dropped_at', 'course_classes.name as class_name', 'courses.name as course_name'])
             ->all();
@@ -76,8 +78,9 @@ class StudentController extends Controller
         $credits = StudentCourseCredit::query()
             ->join('courses', 'courses.id', '=', 'student_course_credits.course_id')
             ->where('student_course_credits.student_id', $student->id)
-            ->where('student_course_credits.lesson_credit', '>', 0)
+            ->where('student_course_credits.lesson_credit', '!=', 0)
             ->orderByDesc('student_course_credits.lesson_credit')
+            ->orderBy('student_course_credits.course_id')
             ->toBase()
             ->get(['student_course_credits.course_id', 'student_course_credits.lesson_credit', 'courses.name as course_name'])
             ->all();
@@ -92,25 +95,14 @@ class StudentController extends Controller
             ->get(['student_credit_ledgers.id', 'student_credit_ledgers.type', 'student_credit_ledgers.lessons_delta', 'student_credit_ledgers.remark', 'student_credit_ledgers.created_at', 'courses.name as course_name', 'course_classes.name as class_name'])
             ->all();
 
+        // PII 中央脱敏：家长手机号/住址/备注 teacher 一律打码（#[Sensitive] 声明）
+        $detail = $this->redactor->redact(
+            StudentDetailDto::from($student, $this->tags->resolve($student)),
+            $request->user(),
+        );
+
         return Inertia::render('student/Show', [
-            'student' => [
-                'id' => $student->id,
-                'name' => $student->name,
-                'gender' => $student->gender->label(),
-                'birth_date' => $student->birth_date?->format('Y-m-d'),
-                'age' => $student->age,
-                'school_name' => $student->school?->name,
-                'grade' => $student->grade,
-                'class_name' => $student->class_name,
-                'community_name' => $student->community?->name,
-                'address' => $student->address,
-                'parent_name' => $student->parent_name,
-                'parent_phone' => $student->parent_phone,
-                'parent_relation' => $student->parent_relation->label(),
-                'source' => $student->source->label(),
-                'remark' => $student->remark,
-                'tag' => $this->tags->resolve($student)->label(),
-            ],
+            'student' => $detail,
             'enrollments' => array_map(fn (object $row): array => [
                 'id' => (int) $row->id,
                 'course_class_id' => (int) $row->course_class_id,
@@ -132,9 +124,7 @@ class StudentController extends Controller
                 'type' => $row->type,
                 'lessons_delta' => (int) $row->lessons_delta,
                 'remark' => $row->remark,
-                'created_at' => $row->created_at instanceof Carbon
-                    ? $row->created_at->format('Y-m-d')
-                    : (string) $row->created_at,
+                'created_at' => (string) $row->created_at,
                 'course_name' => $row->course_name,
                 'class_name' => $row->class_name,
             ], $ledgers),

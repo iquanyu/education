@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  *
  * @property int $id
  * @property int $course_id
+ * @property-read int|null $active_enrollment_count withCount 魔术列（教师详情页一次取齐，避免每班一条 COUNT）
  * @property int|null $teacher_id
  * @property string $name
  * @property int|null $classroom_id
