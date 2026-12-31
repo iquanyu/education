@@ -345,3 +345,62 @@ test('点名页：默认日期为最后一个可点上课日，名单含在读�
         ->and($students[$this->studentA->id]['existing'])->toBeTrue()
         ->and($students[$this->studentA->id]['histories'])->toHaveCount(1);
 });
+
+test('结课班级点名页转只读历史：名单含 finished 报名且不受补打窗口限制', function () {
+    // 结课前先落昨日考勤（结课后再保存会被 RollCallService 结课防线拒绝）
+    actingAs($this->admin)
+        ->post('/admin/attendance/roll-call', rollCallPayload($this->class, today()->subDay()->toDateString(), [
+            $this->studentA->id => 'present',
+        ]));
+
+    // 课程与班级结课，报名转 finished
+    $this->course->update(['status' => 'finished']);
+    $this->class->update(['status' => 'finished']);
+    DB::table('enrollments')
+        ->where('course_class_id', $this->class->id)
+        ->update(['status' => 'finished']);
+
+    // 指定昨日（结课班级不受补打窗口限制，历史日期仍可选可回看）
+    $page = actingAs($this->admin)
+        ->get('/admin/attendance/roll-call?class_id='.$this->class->id.'&date='.today()->subDay()->toDateString())
+        ->assertOk()
+        ->inertiaPage();
+
+    $form = $page['props']['form'];
+
+    // readHistory：名单含 finished 报名、全部已上日期可选（窗口限制不适用）
+    expect($form['readHistory'])->toBeTrue()
+        ->and($form['students'])->toHaveCount(2)
+        // 学员甲昨日已点名（existing），学员乙未点
+        ->and(collect($form['students'])->keyBy('studentId')[$this->studentA->id]['existing'])->toBeTrue()
+        ->and(collect($form['students'])->keyBy('studentId')[$this->studentB->id]['existing'])->toBeFalse()
+        // canRecord 关闭（写防线在 RollCallService，前端不给保存入口）
+        ->and($page['props']['canRecord'])->toBeFalse();
+
+    // 保存被服务层结课防线拒绝
+    actingAs($this->admin)
+        ->post('/admin/attendance/roll-call', rollCallPayload($this->class, today()->toDateString(), [
+            $this->studentA->id => 'present',
+        ]))
+        ->assertSessionHasErrors();
+});
+
+test('班级详情考勤矩阵：课程结课后仍渲染 finished 报名学员（部分列关系预载回归）', function () {
+    // 老师视角：班级页先 load course:id,name（detail 查询）再取考勤矩阵——
+    // 部分列加载会让 course.status 为 null，曾导致结课班级矩阵 0 行
+    $this->course->update(['status' => 'finished']);
+    $this->class->update(['status' => 'finished']);
+    DB::table('enrollments')
+        ->where('course_class_id', $this->class->id)
+        ->update(['status' => 'finished']);
+
+    $page = actingAs($this->admin)
+        ->get('/admin/classes/'.$this->class->id)
+        ->assertOk()
+        ->inertiaPage();
+
+    $matrix = $page['props']['attendanceMatrix'];
+    expect($matrix['students'])->toHaveCount(2)
+        ->and(collect($matrix['students'])->pluck('studentName')->sort()->values()->all())
+        ->toBe(['学员乙', '学员甲']);
+});

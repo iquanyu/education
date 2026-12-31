@@ -5,6 +5,7 @@ namespace App\Domain\Attendance\Query;
 use App\Domain\Attendance\Data\AttendanceStatus;
 use App\Domain\Attendance\Models\AttendanceRecord;
 use App\Domain\Catalog\Data\CourseStatus;
+use App\Domain\Catalog\Models\Course;
 use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Scheduling\Models\CourseClassSuspension;
@@ -18,6 +19,17 @@ use Illuminate\Support\Carbon;
  */
 class StatisticsQuery
 {
+    /**
+     * 课程是否已结课：直查不依赖关系预载（调用链上游可能 load 过
+     * course:id,name 部分列，status 为 null 会把 finished 误判为未结课）。
+     */
+    protected function isCourseFinished(CourseClass $class): bool
+    {
+        $status = Course::query()->whereKey($class->course_id)->value('status');
+
+        return (is_string($status) ? $status : $status?->value) === CourseStatus::Finished->value;
+    }
+
     /**
      * @param  array{class_id: int, date_from?: string|null, date_to?: string|null}  $filters
      * @return array<string, mixed>
@@ -34,7 +46,7 @@ class StatisticsQuery
             : today()->toDateString();
 
         // 课程结课时含 finished 报名（finished-history 口径）
-        $courseFinished = $class->course->status === CourseStatus::Finished;
+        $courseFinished = $this->isCourseFinished($class);
         $statuses = $courseFinished ? ['active', 'finished'] : ['active'];
 
         $suspensions = CourseClassSuspension::query()
@@ -135,7 +147,7 @@ class StatisticsQuery
      */
     public function matrixForClass(CourseClass $class): array
     {
-        $courseFinished = $class->course->status === CourseStatus::Finished;
+        $courseFinished = $this->isCourseFinished($class);
         $statuses = $courseFinished ? ['active', 'finished'] : ['active'];
 
         $dates = collect($class->class_dates ?? [])

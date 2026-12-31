@@ -77,6 +77,7 @@ interface RollCallForm {
     selectedDate: string | null;
     backfillDays: number;
     earliestAllowedDate: string;
+    readHistory?: boolean;
     students: RollCallStudent[];
     makeupHints: {
         pending: MakeupHint[];
@@ -241,7 +242,13 @@ window.addEventListener('beforeunload', (e) => {
                         </Select>
                     </div>
                     <span
-                        v-if="form.backfillDays > 0"
+                        v-if="form.readHistory"
+                        class="text-xs text-muted-foreground"
+                    >
+                        班级已结课，可回看全部已上日期
+                    </span>
+                    <span
+                        v-else-if="form.backfillDays > 0"
                         class="text-xs text-muted-foreground"
                     >
                         仅允许补打最近 {{ form.backfillDays }} 天内的上课日
@@ -261,7 +268,13 @@ window.addEventListener('beforeunload', (e) => {
                     class="flex h-32 flex-col items-center justify-center gap-2 text-muted-foreground"
                 >
                     <CircleAlert class="size-8" />
-                    <p>该日期没有在读学员可点名</p>
+                    <p>
+                        {{
+                            form.readHistory
+                                ? '该日期没有学员上课'
+                                : '该日期没有在读学员可点名'
+                        }}
+                    </p>
                 </div>
 
                 <template v-else>
@@ -351,7 +364,11 @@ window.addEventListener('beforeunload', (e) => {
                         v-else
                         class="mt-4 text-right text-xs text-muted-foreground"
                     >
-                        当前角色只能查看考勤
+                        {{
+                            form.readHistory
+                                ? '班级已结课，考勤为只读历史记录'
+                                : '当前角色只能查看考勤'
+                        }}
                     </p>
                 </template>
             </CardContent>

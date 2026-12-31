@@ -27,6 +27,8 @@ class RollCallController extends Controller
 
         $this->authorize('view', $class);
 
+        $form = $this->query->formData($class, $request->query('date'));
+
         return Inertia::render('attendance/RollCall', [
             'courseClass' => [
                 'id' => $class->id,
@@ -38,8 +40,10 @@ class RollCallController extends Controller
                 'endTime' => $class->end_time,
                 'status' => $class->status->value,
             ],
-            'form' => $this->query->formData($class, $request->query('date')),
-            'canRecord' => $request->user()->can('attendance.record', $class),
+            'form' => $form,
+            // 结课班级只读回看：写防线在 RollCallService，前端不再给出保存入口
+            'canRecord' => ($form['readHistory'] ?? false) === false
+                && $request->user()->can('attendance.record', $class),
         ]);
     }
 

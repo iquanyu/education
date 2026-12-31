@@ -33,6 +33,22 @@ class AttendanceRosterQuery
     }
 
     /**
+     * 班级历史报名（含 finished，结课班级点名页回看历史考勤用）。
+     *
+     * @return Collection<int, Enrollment>
+     */
+    public function historyForClass(CourseClass $class): Collection
+    {
+        return Enrollment::query()
+            ->where('course_class_id', $class->id)
+            ->whereIn('status', [EnrollmentStatus::Active, EnrollmentStatus::Finished])
+            ->with('student:id,name')
+            ->get()
+            ->sortBy('student.name')
+            ->values();
+    }
+
+    /**
      * 学员在该班级是否有生效日期当天在读的报名（在籍判定）。
      *
      * enrolled_at 为空视为从头在读（与老仓 isEnrolledOnDate 一致）。
