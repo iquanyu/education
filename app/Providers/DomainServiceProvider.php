@@ -9,6 +9,7 @@ use App\Domain\Catalog\CatalogServiceProvider;
 use App\Domain\Communication\CommunicationServiceProvider;
 use App\Domain\Directory\DirectoryServiceProvider;
 use App\Domain\Enrollment\EnrollmentServiceProvider;
+use App\Domain\Examination\ExaminationServiceProvider;
 use App\Domain\Finishing\FinishingServiceProvider;
 use App\Domain\Operations\OperationsServiceProvider;
 use App\Domain\Scheduling\SchedulingServiceProvider;
@@ -32,6 +33,7 @@ class DomainServiceProvider extends ServiceProvider
         $this->app->register(CommunicationServiceProvider::class);
         $this->app->register(DirectoryServiceProvider::class);
         $this->app->register(EnrollmentServiceProvider::class);
+        $this->app->register(ExaminationServiceProvider::class);
         $this->app->register(FinishingServiceProvider::class);
         $this->app->register(OperationsServiceProvider::class);
         $this->app->register(SchedulingServiceProvider::class);

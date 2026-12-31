@@ -75,6 +75,13 @@ class OperationLogService
         'note',
         'type',
         'amount',
+        'exam_date',
+        'exam_type',
+        'essay_topics',
+        'essay_topics_count',
+        'skill_items_by_grade',
+        'filters',
+        'results_count',
     ];
 
     /**

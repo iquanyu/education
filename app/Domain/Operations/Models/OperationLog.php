@@ -48,6 +48,10 @@ class OperationLog extends Model
 
     public const MODULE_SYSTEM = 'system';
 
+    public const MODULE_EXAM = 'exam';
+
+    public const MODULE_EXAM_SKILL_ITEM = 'exam_skill_item';
+
     public const ACTION_CREATE = 'create';
 
     public const ACTION_UPDATE = 'update';
@@ -70,6 +74,8 @@ class OperationLog extends Model
 
     public const ACTION_RESUME = 'resume';
 
+    public const ACTION_RECORD_RESULT = 'record_result';
+
     /** @return array<string, string> */
     public static function moduleLabels(): array
     {
@@ -86,6 +92,8 @@ class OperationLog extends Model
             self::MODULE_BILLING => '缴费退费',
             self::MODULE_CREDIT => '课次账',
             self::MODULE_SYSTEM => '系统设置',
+            self::MODULE_EXAM => '考试管理',
+            self::MODULE_EXAM_SKILL_ITEM => '考试知识点',
         ];
     }
 
@@ -104,6 +112,7 @@ class OperationLog extends Model
             self::ACTION_IMPORT => '导入',
             self::ACTION_FINISH => '结课',
             self::ACTION_RESUME => '复课',
+            self::ACTION_RECORD_RESULT => '录入成绩',
         ];
     }
 
