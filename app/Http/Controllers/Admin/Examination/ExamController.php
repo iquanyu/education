@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Admin\Examination;
 
 use App\Domain\Examination\Data\ExamType;
 use App\Domain\Examination\Models\Exam;
+use App\Domain\Examination\Policies\ExamPolicy;
+use App\Domain\Examination\Services\ExamResultEntryService;
 use App\Domain\Examination\Services\ExamService;
+use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Data\SchoolStage;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
@@ -16,11 +19,15 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * 考试管理（老仓 ExamController 移植；成绩录入动作在切片 2 加入）。
+ * 考试管理 + 成绩录入（老仓 ExamController 移植；P1-3 越权修复：teacher 录成绩
+ * 仅限本班，校区按校+年级路径限 admin/staff）。
  */
 class ExamController extends Controller
 {
-    public function __construct(protected ExamService $exams) {}
+    public function __construct(
+        protected ExamService $exams,
+        protected ExamResultEntryService $resultEntry,
+    ) {}
 
     /**
      * 静态校验规则（Store/Update 共用；update 时唯一性排除自身）。
@@ -44,6 +51,25 @@ class ExamController extends Controller
         ];
     }
 
+    /**
+     * 成绩录入校验规则（老仓 StoreExamResultRequest 移植；score>total 在
+     * validateResults 里逐行比对）。
+     *
+     * @return array<string, mixed>
+     */
+    public static function resultRules(): array
+    {
+        return [
+            'course_class_id' => ['nullable', 'integer', 'exists:course_classes,id'],
+            'results' => ['required', 'array', 'min:1'],
+            'results.*.student_id' => ['required', 'integer', 'exists:students,id'],
+            'results.*.score' => ['required', 'numeric', 'min:0'],
+            'results.*.total_score' => ['required', 'numeric', 'min:1'],
+            'results.*.remark' => ['nullable', 'string'],
+            'continue' => ['sometimes', 'boolean'],
+        ];
+    }
+
     public function index(Request $request): Response
     {
         $this->authorize('viewAny', Exam::class);
@@ -52,6 +78,13 @@ class ExamController extends Controller
             ...$this->exams->getExamsWithFilters($request),
             'filters' => $request->only(['search', 'exam_type', 'date_from', 'date_to']),
         ]);
+    }
+
+    public function show(Exam $exam): Response
+    {
+        $this->authorize('view', $exam);
+
+        return Inertia::render('exams/Show', $this->exams->getExamDetail($exam));
     }
 
     public function create(): Response
@@ -69,8 +102,7 @@ class ExamController extends Controller
 
         $exam = $this->exams->createExam($validated);
 
-        // 切片 2 建成考试详情页后改跳 admin.exams.show
-        return redirect()->route('admin.exams.index')
+        return redirect()->route('admin.exams.show', $exam)
             ->with('toast', ['type' => 'success', 'message' => '考试创建成功']);
     }
 
@@ -89,8 +121,7 @@ class ExamController extends Controller
 
         $this->exams->updateExam($exam, $validated);
 
-        // 切片 2 建成考试详情页后改跳 admin.exams.show
-        return redirect()->route('admin.exams.index')
+        return redirect()->route('admin.exams.show', $exam)
             ->with('toast', ['type' => 'success', 'message' => '考试更新成功']);
     }
 
@@ -102,6 +133,85 @@ class ExamController extends Controller
 
         return redirect()->route('admin.exams.index')
             ->with('toast', ['type' => 'success', 'message' => '考试删除成功']);
+    }
+
+    /**
+     * 成绩录入页（双轨：培训班 class_id / 校区 school_id+grade）。
+     */
+    public function createResult(Request $request, Exam $exam): Response
+    {
+        $this->authorizeResultEntry($request);
+
+        return Inertia::render('exams/Results/Create', $this->exams->getResultCreateData($exam, $request));
+    }
+
+    public function storeResult(Request $request, Exam $exam): RedirectResponse
+    {
+        $validated = $this->validateResults($request);
+        $this->authorizeResultEntry($request, $validated['course_class_id'] ?? null);
+
+        $this->resultEntry->storeResults($exam, $validated);
+
+        if ($request->boolean('continue')) {
+            return redirect()
+                ->route('admin.exams.results.create', $exam)
+                ->with('toast', ['type' => 'success', 'message' => '成绩已保存，可继续选择下一班录入']);
+        }
+
+        return redirect()->route('admin.exams.show', $exam)
+            ->with('toast', ['type' => 'success', 'message' => '成绩录入成功']);
+    }
+
+    /**
+     * P1-3 越权守卫：培训班路径 admin/staff 全量、teacher 仅本班；
+     * 校区路径（无 course_class_id）admin/staff only。
+     *
+     * 注意不能走 $this->authorize('recordResultsForClass', $class)——Gate 按
+     * 模型类解析会把 CourseClass 派给 ClassPolicy（方法不存在即 403），须直调 ExamPolicy。
+     */
+    protected function authorizeResultEntry(Request $request, ?int $courseClassId = null): void
+    {
+        $classId = $courseClassId ?? $request->input('course_class_id');
+
+        if ($classId !== null && $classId !== '') {
+            $class = CourseClass::query()->findOrFail((int) $classId);
+
+            if (! (new ExamPolicy)->recordResultsForClass($request->user(), $class)) {
+                abort(403);
+            }
+
+            return;
+        }
+
+        // 无目标班 = 校区按校+年级录入（storeResult 无 course_class_id）或入口页
+        $this->authorize('recordResultsSchool', Exam::class);
+    }
+
+    /**
+     * 成绩校验 + score>total 逐行比对（老仓闭包规则移植）。
+     *
+     * @return array<string, mixed>
+     */
+    protected function validateResults(Request $request): array
+    {
+        $validated = Validator::validate($request->all(), self::resultRules(), [
+            'results.required' => '请至少填写一名学员的成绩',
+            'results.min' => '请至少填写一名学员的成绩',
+        ]);
+
+        $validator = Validator::make($validated, []);
+
+        foreach ($validated['results'] as $index => $row) {
+            if ((float) $row['score'] > (float) $row['total_score']) {
+                $validator->errors()->add("results.{$index}.score", '得分不能超过总分');
+            }
+        }
+
+        if ($validator->errors()->isNotEmpty()) {
+            throw new ValidationException($validator);
+        }
+
+        return $validated;
     }
 
     /**

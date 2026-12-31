@@ -86,10 +86,9 @@ test('admin can create exam with essay topics per school and grade', function ()
         ])
         ->assertSessionHas('toast');
 
-    // 切片 2 建成详情页后改跳 admin.exams.show（老仓断言口径）
     $exam = Exam::query()->where('name', '2026秋期中')->firstOrFail();
 
-    $response->assertRedirect(route('admin.exams.index'));
+    $response->assertRedirect(route('admin.exams.show', $exam));
 
     expect($exam->exam_type)->toBe(ExamType::Midterm)
         ->and($exam->essayTopics)->toHaveCount(2);
@@ -170,7 +169,6 @@ test('admin can update exam essay topics by sync', function () {
         'topic' => '旧题目',
     ]);
 
-    // 切片 2 建成详情页后改跳 admin.exams.show（老仓断言口径）
     actingAs($this->admin)
         ->put(route('admin.exams.update', $exam), [
             'name' => '期末考改',
@@ -189,7 +187,7 @@ test('admin can update exam essay topics by sync', function () {
                 ],
             ],
         ])
-        ->assertRedirect(route('admin.exams.index'));
+        ->assertRedirect(route('admin.exams.show', $exam));
 
     $exam->refresh();
 

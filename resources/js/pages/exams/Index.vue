@@ -235,6 +235,13 @@ const submitDelete = () => {
                             <TableCell class="text-right">
                                 <div class="flex justify-end gap-1">
                                     <Link
+                                        :href="`/admin/exams/${exam.id}/results/create`"
+                                    >
+                                        <Button variant="ghost" size="sm"
+                                            >录入成绩</Button
+                                        >
+                                    </Link>
+                                    <Link
                                         :href="`/admin/exams/${exam.id}/edit`"
                                     >
                                         <Button variant="ghost" size="sm"
