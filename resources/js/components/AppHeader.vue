@@ -226,6 +226,7 @@ const rightNavItems: NavItem[] = [
                             variant="ghost"
                             size="icon"
                             class="group h-9 w-9 cursor-pointer"
+                            title="搜索"
                         >
                             <Search
                                 class="size-5 opacity-80 group-hover:opacity-100"

@@ -31,7 +31,8 @@ class StudentQuery
             $query->where(fn ($q) => $q
                 ->where('name', 'like', "%{$search}%")
                 ->orWhere('parent_name', 'like', "%{$search}%")
-                ->orWhere('parent_phone', 'like', "%{$search}%"));
+                ->orWhere('parent_phone', 'like', "%{$search}%")
+                ->orWhere('class_name', 'like', "%{$search}%"));
         }
 
         if ($schoolId = $request->input('school_id')) {

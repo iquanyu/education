@@ -396,6 +396,7 @@ const confirmDeleteCategory = () => {
                                 variant="ghost"
                                 size="icon"
                                 class="size-7"
+                                title="编辑知识点"
                                 @click="openEditItem(item)"
                             >
                                 <Pencil class="h-3.5 w-3.5" />
@@ -404,6 +405,7 @@ const confirmDeleteCategory = () => {
                                 variant="ghost"
                                 size="icon"
                                 class="size-7 text-muted-foreground hover:text-destructive"
+                                title="删除知识点"
                                 @click="
                                     itemToDelete = item;
                                     showDeleteItemDialog = true;
@@ -524,6 +526,7 @@ const confirmDeleteCategory = () => {
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    title="编辑分类"
                                     @click="openEditCategory(category)"
                                 >
                                     <Pencil class="h-4 w-4" />
@@ -531,6 +534,7 @@ const confirmDeleteCategory = () => {
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    title="删除分类"
                                     :disabled="category.items_count > 0"
                                     @click="
                                         categoryToDelete = category;

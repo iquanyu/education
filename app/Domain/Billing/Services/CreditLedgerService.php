@@ -268,7 +268,7 @@ class CreditLedgerService
                     'payment_id' => $payment !== null ? (int) $payment->id : null,
                     'remaining' => $remaining,
                     'expires_at' => $ledger->expires_at?->toDateString(),
-                    'source_kind' => $isCash && $cashLessons > 0 ? 'cash' : 'noncash',
+                    'source_kind' => $isCash ? 'cash' : 'noncash',
                     'cash_lessons' => $cashLessons,
                     'cash_amount' => $cashAmount,
                     'lot_lessons' => $delta,
@@ -302,11 +302,9 @@ class CreditLedgerService
                     $keptPaid = max(0, min($keptLessons, $lot['paid_lessons'] - min($lot['paid_lessons'], $consumedFromLot)));
                     $lots[$index]['cash_lessons'] = $keptPaid;
                     $lots[$index]['cash_amount'] = Money::multiply($keptPaid, $lot['unit_price']);
-                    $lots[$index]['source_kind'] = $keptPaid > 0 ? 'cash' : 'noncash';
                 } else {
                     $lots[$index]['cash_lessons'] = 0;
                     $lots[$index]['cash_amount'] = 0.0;
-                    $lots[$index]['source_kind'] = 'noncash';
                 }
 
                 $need -= $take;

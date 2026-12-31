@@ -292,6 +292,7 @@ const remove = (id: number) => {
                                         variant="ghost"
                                         size="icon"
                                         class="h-8 w-8 text-muted-foreground hover:text-red-600"
+                                        title="移除通知"
                                         @click="remove(notification.id)"
                                     >
                                         <Trash2 class="h-4 w-4" />

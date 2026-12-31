@@ -37,26 +37,36 @@ class CourseFinishBalanceController extends Controller
             ->with(['student:id,name', 'courseClass:id,name', 'targetClass.course:id,name', 'handler:id,name', 'refund:id,voucher_no,amount'])
             ->orderBy('id')
             ->get()
-            ->map(fn (CourseFinishBalance $balance): array => [
-                'id' => $balance->id,
-                'student_id' => $balance->student_id,
-                'student_name' => $balance->student?->name,
-                'class_name' => $balance->courseClass?->name,
-                'level' => $balance->level,
-                'lessons' => $balance->lessons,
-                'cash_lessons' => $balance->cash_lessons,
-                'noncash_lessons' => $balance->noncash_lessons,
-                'cash_amount' => (float) $balance->cash_amount,
-                'status' => $balance->status,
-                'target' => $balance->targetClass !== null
-                    ? $balance->targetClass->course?->name.' - '.$balance->targetClass->name
-                    : null,
-                'refund_voucher_no' => $balance->refund?->voucher_no,
-                'refund_amount' => $balance->refund !== null ? (float) $balance->refund->amount : null,
-                'handled_by' => $balance->handler?->name,
-                'handled_at' => $balance->handled_at?->format('Y-m-d H:i'),
-                'remark' => $balance->remark,
-            ]);
+            ->map(function (CourseFinishBalance $balance): array {
+                // 不可退课次构成：结转/补录（独立非现金 lot）与赠送（优惠）——
+                // 口径：非现金 lot 的 remaining 全部归「结转/补录」；赠送只算现金 lot 内超出实购的部分
+                $carry = (int) collect($balance->source_snapshot ?? [])
+                    ->where('source_kind', 'noncash')
+                    ->sum('remaining');
+
+                return [
+                    'id' => $balance->id,
+                    'student_id' => $balance->student_id,
+                    'student_name' => $balance->student?->name,
+                    'class_name' => $balance->courseClass?->name,
+                    'level' => $balance->level,
+                    'lessons' => $balance->lessons,
+                    'cash_lessons' => $balance->cash_lessons,
+                    'noncash_lessons' => $balance->noncash_lessons,
+                    'carry_lessons' => $carry,
+                    'gift_lessons' => max(0, $balance->noncash_lessons - $carry),
+                    'cash_amount' => (float) $balance->cash_amount,
+                    'status' => $balance->status,
+                    'target' => $balance->targetClass !== null
+                        ? $balance->targetClass->course?->name.' - '.$balance->targetClass->name
+                        : null,
+                    'refund_voucher_no' => $balance->refund?->voucher_no,
+                    'refund_amount' => $balance->refund !== null ? (float) $balance->refund->amount : null,
+                    'handled_by' => $balance->handler?->name,
+                    'handled_at' => $balance->handled_at?->format('Y-m-d H:i'),
+                    'remark' => $balance->remark,
+                ];
+            });
 
         $targetClasses = CourseClass::query()
             ->with('course:id,name')

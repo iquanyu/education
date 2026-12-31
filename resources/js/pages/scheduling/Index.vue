@@ -415,6 +415,7 @@ watch([search, statusFilter, courseFilter], () => {
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
+                                                title="更多操作"
                                                 :aria-label="`操作 ${cls.name}`"
                                             >
                                                 <MoreHorizontal

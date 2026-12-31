@@ -288,25 +288,10 @@ const confirmDelete = () => {
                         />
                         <Input
                             v-model="search"
-                            placeholder="搜索姓名 / 家长 / 手机号..."
+                            placeholder="搜索姓名 / 家长 / 手机号 / 班级..."
                             class="w-[240px] pl-9"
                         />
                     </div>
-                    <Select v-model="gradeFilter">
-                        <SelectTrigger class="w-[140px]">
-                            <SelectValue placeholder="年级" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">全部年级</SelectItem>
-                            <SelectItem
-                                v-for="grade in allGrades"
-                                :key="grade"
-                                :value="grade"
-                            >
-                                {{ grade }}
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
                     <Select v-model="schoolFilter">
                         <SelectTrigger class="w-[150px]">
                             <SelectValue placeholder="学校" />
@@ -319,6 +304,21 @@ const confirmDelete = () => {
                                 :value="String(school.value)"
                             >
                                 {{ school.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <Select v-model="gradeFilter">
+                        <SelectTrigger class="w-[140px]">
+                            <SelectValue placeholder="年级" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">全部年级</SelectItem>
+                            <SelectItem
+                                v-for="grade in allGrades"
+                                :key="grade"
+                                :value="grade"
+                            >
+                                {{ grade }}
                             </SelectItem>
                         </SelectContent>
                     </Select>
@@ -470,35 +470,57 @@ const confirmDelete = () => {
                                                 >
                                                     <span
                                                         class="text-muted-foreground"
-                                                        >家长</span
+                                                        >课次余额</span
                                                     >
                                                     <span
-                                                        class="flex items-center gap-2"
+                                                        class="font-medium tabular-nums"
+                                                        :class="
+                                                            student.lessonBalance <
+                                                            0
+                                                                ? 'text-red-600'
+                                                                : ''
+                                                        "
                                                     >
+                                                        {{
+                                                            student.lessonBalance
+                                                        }}
+                                                        节
                                                         <span
-                                                            class="font-medium"
-                                                        >
-                                                            {{
-                                                                student.parentName ||
-                                                                '—'
-                                                            }}
-                                                        </span>
-                                                        <PhoneLink
-                                                            compact
-                                                            :phone="
-                                                                student.parentPhone
+                                                            v-if="
+                                                                student.lessonBalance <
+                                                                0
                                                             "
-                                                        />
+                                                            class="font-normal text-red-600"
+                                                        >
+                                                            （欠费，需催收）
+                                                        </span>
+                                                        <span
+                                                            v-else-if="
+                                                                student.lessonBalance ===
+                                                                0
+                                                            "
+                                                            class="font-normal text-muted-foreground"
+                                                        >
+                                                            （无余额）
+                                                        </span>
                                                     </span>
                                                     <span
                                                         class="text-muted-foreground"
-                                                        >小区</span
+                                                        >性别年龄</span
                                                     >
                                                     <span class="font-medium">
                                                         {{
-                                                            student.communityName ||
-                                                            '—'
-                                                        }}
+                                                            genderOptions[
+                                                                student.gender
+                                                            ] || student.gender
+                                                        }}<template
+                                                            v-if="student.age"
+                                                        >
+                                                            ·
+                                                            {{
+                                                                student.age
+                                                            }}</template
+                                                        >
                                                     </span>
                                                     <span
                                                         class="text-muted-foreground"
@@ -511,7 +533,22 @@ const confirmDelete = () => {
                                                             ] || student.source
                                                         }}
                                                     </span>
+                                                    <span
+                                                        class="text-muted-foreground"
+                                                        >所在小区</span
+                                                    >
+                                                    <span class="font-medium">
+                                                        {{
+                                                            student.communityName ||
+                                                            '—'
+                                                        }}
+                                                    </span>
                                                 </div>
+                                                <p
+                                                    class="mt-2 text-xs text-muted-foreground"
+                                                >
+                                                    点击姓名进入学员详情，查看家长联系与完整档案
+                                                </p>
                                             </HoverCardContent>
                                         </HoverCard>
                                     </div>
@@ -543,10 +580,20 @@ const confirmDelete = () => {
                                         {{ student.schoolName || '-' }}
                                     </div>
                                     <div
-                                        v-if="student.className"
+                                        v-if="
+                                            student.grade || student.className
+                                        "
                                         class="text-xs text-muted-foreground"
                                     >
-                                        {{ student.className }}班
+                                        <template v-if="student.grade">{{
+                                            student.grade
+                                        }}</template>
+                                        <template v-if="student.className"
+                                            >{{
+                                                (student.grade ? ' ' : '') +
+                                                student.className
+                                            }}班</template
+                                        >
                                     </div>
                                 </TableCell>
                                 <TableCell>
@@ -583,6 +630,7 @@ const confirmDelete = () => {
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
+                                                title="更多操作"
                                                 :aria-label="`操作 ${student.name}`"
                                             >
                                                 <MoreHorizontal

@@ -37,6 +37,8 @@ interface BalanceRow {
     lessons: number;
     cash_lessons: number;
     noncash_lessons: number;
+    carry_lessons: number;
+    gift_lessons: number;
     cash_amount: number;
     status: string;
     target: string | null;
@@ -211,9 +213,34 @@ const submitRefund = () => {
                             }}</TableCell>
                             <TableCell>{{ row.class_name ?? '—' }}</TableCell>
                             <TableCell class="tabular-nums">
-                                {{ row.lessons }}（{{ row.cash_lessons }}/{{
-                                    row.noncash_lessons
-                                }}）
+                                <div>
+                                    {{ row.lessons }}（{{ row.cash_lessons }}/{{
+                                        row.noncash_lessons
+                                    }}）
+                                </div>
+                                <div
+                                    v-if="
+                                        row.carry_lessons > 0 &&
+                                        row.gift_lessons > 0
+                                    "
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    赠送 {{ row.gift_lessons }} 节 · 结转
+                                    {{ row.carry_lessons }} 节（均不可退）
+                                </div>
+                                <div
+                                    v-else-if="row.carry_lessons > 0"
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    含结转
+                                    {{ row.carry_lessons }} 节（无实收不可退）
+                                </div>
+                                <div
+                                    v-else-if="row.gift_lessons > 0"
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    含赠送 {{ row.gift_lessons }} 节（不可退）
+                                </div>
                             </TableCell>
                             <TableCell class="tabular-nums">
                                 <template v-if="row.cash_lessons === 0">

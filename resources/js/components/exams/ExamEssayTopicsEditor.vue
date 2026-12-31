@@ -239,6 +239,7 @@ const errorFor = (index: number, field: string): string | undefined => {
                         variant="ghost"
                         size="icon"
                         class="text-destructive"
+                        title="删除该行"
                         :aria-label="`删除 ${schoolNameById.get(row.school_id) || '未知学校'} 作文题`"
                         @click="removeTopicRow(index)"
                     >
