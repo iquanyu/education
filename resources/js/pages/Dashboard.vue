@@ -3,6 +3,8 @@ import { Head, Link } from '@inertiajs/vue3';
 import {
     AlertTriangle,
     CalendarCheck,
+    CheckCircle2,
+    ChevronRight,
     GraduationCap,
     UserPlus,
     Users,
@@ -120,26 +122,43 @@ const todoTypeLabels: Record<string, string> = {
     payment: '待缴费',
     makeup: '补课',
     expiring: '即将结课',
+    exam: '待录成绩',
 };
 
-const todoBadgeClass: Record<string, string> = {
-    attendance: 'bg-red-100 text-red-700',
-    trial: 'bg-blue-100 text-blue-700',
-    payment: 'bg-amber-100 text-amber-700',
-    makeup: 'bg-violet-100 text-violet-700',
-    expiring: 'bg-emerald-100 text-emerald-700',
+const todoDotClass: Record<string, string> = {
+    attendance: 'bg-red-500',
+    trial: 'bg-blue-500',
+    payment: 'bg-amber-500',
+    makeup: 'bg-violet-500',
+    expiring: 'bg-emerald-500',
+    exam: 'bg-cyan-500',
 };
 
 const incomeChart = computed(() => ({
     labels: props.dashboard.trends.income.labels,
     datasets: [
         {
-            label: '月净收入（元）',
+            label: '月净收入',
             data: props.dashboard.trends.income.data,
-            borderColor: 'rgb(16, 185, 129)',
-            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+            borderColor: '#10b981',
+            backgroundColor: (ctx: {
+                chart: { chartArea?: { top: number; bottom: number } };
+            }) => {
+                const area = ctx.chart.chartArea;
+                if (!area) return 'rgba(16, 185, 129, 0.12)';
+                const { ctx: c } = ctx.chart as unknown as {
+                    ctx: CanvasRenderingContext2D;
+                };
+                const g = c.createLinearGradient(0, area.top, 0, area.bottom);
+                g.addColorStop(0, 'rgba(16, 185, 129, 0.28)');
+                g.addColorStop(1, 'rgba(16, 185, 129, 0.02)');
+                return g;
+            },
             fill: true,
-            tension: 0.3,
+            tension: 0.4,
+            borderWidth: 2,
+            pointRadius: 0,
+            pointHoverRadius: 4,
         },
     ],
 }));
@@ -150,10 +169,40 @@ const studentChart = computed(() => ({
         {
             label: '新增学员',
             data: props.dashboard.trends.students.data,
-            backgroundColor: 'rgba(59, 130, 246, 0.6)',
+            backgroundColor: '#3b82f6',
+            hoverBackgroundColor: '#2563eb',
+            borderRadius: 6,
+            maxBarThickness: 28,
         },
     ],
 }));
+
+/** 图表统一 options：隐藏网格线与 legend、tooltip 深色卡片风 */
+const chartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+        legend: { display: false },
+        tooltip: {
+            backgroundColor: 'rgba(24, 24, 27, 0.92)',
+            padding: 10,
+            cornerRadius: 8,
+            displayColors: false,
+        },
+    },
+    scales: {
+        x: {
+            grid: { display: false },
+            border: { display: false },
+            ticks: { color: '#a1a1aa', font: { size: 11 } },
+        },
+        y: {
+            grid: { color: 'rgba(161, 161, 170, 0.15)' },
+            border: { display: false },
+            ticks: { color: '#a1a1aa', font: { size: 11 }, maxTicksLimit: 5 },
+        },
+    },
+};
 
 const formatMoney = (value: number): string =>
     `¥${value.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -179,6 +228,35 @@ const monthDelta = (
     };
 };
 
+/** 次要指标条：主要数据放大后，次要数据收进细条一行带过 */
+const secondaryStats = computed(() => {
+    const b = data.value.businessStats;
+    const cells: { label: string; value: string; hint?: string }[] = [
+        { label: '待缴费', value: String(b.pendingPayments), hint: '人' },
+        { label: '试听待确认', value: String(b.trialEnrollments), hint: '人' },
+    ];
+    if (data.value.canViewFinance) {
+        cells.unshift(
+            {
+                label: '本月新增',
+                value: String(b.monthNewStudents),
+                hint: '人',
+            },
+            { label: '本月收入', value: formatMoney(b.monthIncome) },
+            { label: '本月退费', value: `-${formatMoney(b.monthRefund)}` },
+        );
+    }
+    return cells;
+});
+
+/** 图表合计：近半年净收入 / 新增学员 */
+const incomeTotal = computed(() =>
+    data.value.trends.income.data.reduce((sum, v) => sum + v, 0),
+);
+const studentTotal = computed(() =>
+    data.value.trends.students.data.reduce((sum, v) => sum + v, 0),
+);
+
 const attendanceCategories = computed(() => [
     {
         name: '出勤',
@@ -202,62 +280,65 @@ const attendanceCategories = computed(() => [
             <p class="text-sm text-muted-foreground">经营概览与今日工作台</p>
         </div>
 
-        <!-- KPI：业务 4 卡 + 财务 3 卡（admin/staff）一行紧凑展示 -->
-        <div
-            class="grid grid-cols-2 gap-3 sm:grid-cols-4"
-            :class="data.canViewFinance ? 'xl:grid-cols-7' : ''"
-        >
+        <!-- 重点指标：大卡（在读/今日/欠费/净收；teacher 无财务位换本月新增） -->
+        <div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
             <StatCard
-                compact
                 label="在读学员"
                 :value="data.stats.active"
                 :suffix="`/ 共 ${data.stats.total}`"
+                :trend="data.trends.students.data"
                 :icon="Users"
             />
             <StatCard
-                compact
                 label="今日班级"
                 :value="data.businessStats.todayClasses"
                 :icon="CalendarCheck"
             />
             <StatCard
-                compact
-                label="本月新增"
-                :value="data.businessStats.monthNewStudents"
-                :delta="monthDelta(data.trends.students.data)"
-                :icon="UserPlus"
-            />
-            <StatCard
-                compact
                 label="欠费学员"
                 :value="data.businessStats.overduePayments"
                 tone="negative"
                 :icon="AlertTriangle"
             />
-            <template v-if="data.canViewFinance">
-                <StatCard
-                    compact
-                    label="本月收入"
-                    :value="formatMoney(data.businessStats.monthIncome)"
-                    :trend="data.trends.income.data"
-                    :delta="monthDelta(data.trends.income.data)"
-                />
-                <StatCard
-                    compact
-                    label="本月退费"
-                    :value="`-${formatMoney(data.businessStats.monthRefund)}`"
-                    tone="warning"
-                    :trend="data.trends.income.data"
-                />
-                <StatCard
-                    compact
-                    label="本月净收"
-                    :value="formatMoney(data.businessStats.monthNetIncome)"
-                    tone="positive"
-                    :trend="data.trends.income.data"
-                    :delta="monthDelta(data.trends.income.data)"
-                />
-            </template>
+            <StatCard
+                v-if="data.canViewFinance"
+                label="本月净收"
+                value-class="text-3xl"
+                :value="formatMoney(data.businessStats.monthNetIncome)"
+                tone="positive"
+                :trend="data.trends.income.data"
+                :delta="monthDelta(data.trends.income.data)"
+            />
+            <StatCard
+                v-else
+                label="本月新增"
+                :value="data.businessStats.monthNewStudents"
+                :delta="monthDelta(data.trends.students.data)"
+                :icon="UserPlus"
+            />
+        </div>
+
+        <!-- 次要指标：细线条单行条（本月新增/收入/退费/待缴费/试听） -->
+        <div
+            class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border"
+            :class="data.canViewFinance ? 'lg:grid-cols-5' : ''"
+        >
+            <div
+                v-for="cell in secondaryStats"
+                :key="cell.label"
+                class="bg-card p-3.5"
+            >
+                <p class="text-xs text-muted-foreground">{{ cell.label }}</p>
+                <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                    {{ cell.value }}
+                    <span
+                        v-if="cell.hint"
+                        class="text-xs font-normal text-muted-foreground"
+                    >
+                        {{ cell.hint }}
+                    </span>
+                </p>
+            </div>
         </div>
 
         <div class="grid gap-3 lg:grid-cols-2">
@@ -276,19 +357,27 @@ const attendanceCategories = computed(() => [
                     <div
                         v-for="cls in data.todayClasses"
                         :key="cls.id"
-                        class="flex items-center justify-between rounded border p-2.5"
+                        class="flex items-center gap-3 rounded-lg border p-2.5 transition-colors hover:border-foreground/20"
                     >
-                        <div>
-                            <p class="text-sm font-medium">
-                                {{ cls.class_name }}
-                                <span
-                                    class="ml-1 text-xs text-muted-foreground"
-                                >
-                                    {{ cls.course_name }}
-                                </span>
+                        <div class="w-12 shrink-0 text-center">
+                            <p
+                                class="text-sm leading-tight font-semibold tabular-nums"
+                            >
+                                {{ cls.start_time }}
                             </p>
-                            <p class="text-xs text-muted-foreground">
-                                {{ cls.start_time }}–{{ cls.end_time }}
+                            <p
+                                class="text-[11px] leading-tight text-muted-foreground tabular-nums"
+                            >
+                                {{ cls.end_time }}
+                            </p>
+                        </div>
+                        <div class="h-8 w-px shrink-0 bg-border"></div>
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate text-sm font-medium">
+                                {{ cls.class_name }}
+                            </p>
+                            <p class="truncate text-xs text-muted-foreground">
+                                {{ cls.course_name }}
                                 <span v-if="cls.teacher_name">
                                     · {{ cls.teacher_name }}
                                 </span>
@@ -329,31 +418,41 @@ const attendanceCategories = computed(() => [
                         查看全部
                     </Link>
                 </CardHeader>
-                <CardContent class="space-y-2">
+                <CardContent class="space-y-1">
                     <div
                         v-if="data.todos.length === 0"
-                        class="py-8 text-center text-sm text-muted-foreground"
+                        class="flex flex-col items-center gap-2 py-8 text-muted-foreground"
                     >
-                        暂无待办
+                        <div
+                            class="flex size-10 items-center justify-center rounded-full bg-muted"
+                        >
+                            <CheckCircle2 class="size-5 text-emerald-500" />
+                        </div>
+                        <p class="text-sm">暂无待办</p>
                     </div>
                     <Link
                         v-for="todo in data.todos"
                         :key="todo.id"
                         :href="todo.href"
-                        class="flex items-center justify-between rounded border p-2.5 hover:bg-muted/50"
+                        class="group flex items-center gap-2.5 rounded-md px-2 py-2 transition-colors hover:bg-muted/60"
                     >
-                        <div>
-                            <p class="text-sm font-medium">{{ todo.title }}</p>
-                            <p class="text-xs text-muted-foreground">
+                        <span
+                            class="size-2 shrink-0 rounded-full"
+                            :class="
+                                todoDotClass[todo.type] ?? 'bg-muted-foreground'
+                            "
+                        />
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate text-sm font-medium">
+                                {{ todo.title }}
+                            </p>
+                            <p class="truncate text-xs text-muted-foreground">
                                 {{ todo.description }}
                             </p>
                         </div>
-                        <span
-                            class="rounded px-1.5 py-0.5 text-xs"
-                            :class="todoBadgeClass[todo.type] ?? 'bg-gray-100'"
-                        >
-                            {{ todoTypeLabels[todo.type] ?? todo.type }}
-                        </span>
+                        <ChevronRight
+                            class="size-4 shrink-0 text-muted-foreground/40 transition-all group-hover:translate-x-0.5 group-hover:text-foreground"
+                        />
                     </Link>
                 </CardContent>
             </Card>
@@ -362,19 +461,39 @@ const attendanceCategories = computed(() => [
         <div class="grid gap-4 lg:grid-cols-2">
             <!-- 趋势图 -->
             <Card v-if="data.canViewFinance">
-                <CardHeader>
+                <CardHeader class="flex-row items-center justify-between">
                     <CardTitle class="text-base">近半年净收入</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        合计
+                        <span
+                            class="font-semibold text-foreground tabular-nums"
+                        >
+                            {{ formatMoney(incomeTotal) }}
+                        </span>
+                    </p>
                 </CardHeader>
                 <CardContent>
-                    <Line :data="incomeChart" :options="{ responsive: true }" />
+                    <div class="h-56">
+                        <Line :data="incomeChart" :options="chartOptions" />
+                    </div>
                 </CardContent>
             </Card>
             <Card>
-                <CardHeader>
+                <CardHeader class="flex-row items-center justify-between">
                     <CardTitle class="text-base">近半年新增学员</CardTitle>
+                    <p class="text-sm text-muted-foreground">
+                        合计
+                        <span
+                            class="font-semibold text-foreground tabular-nums"
+                        >
+                            {{ studentTotal }} 人
+                        </span>
+                    </p>
                 </CardHeader>
                 <CardContent>
-                    <Bar :data="studentChart" :options="{ responsive: true }" />
+                    <div class="h-56">
+                        <Bar :data="studentChart" :options="chartOptions" />
+                    </div>
                 </CardContent>
             </Card>
         </div>
@@ -395,22 +514,24 @@ const attendanceCategories = computed(() => [
                     <div
                         v-for="cls in data.upcomingClasses"
                         :key="`${cls.id}-${cls.date}`"
-                        class="flex items-center justify-between rounded border p-2.5"
+                        class="flex items-center justify-between gap-3 rounded-lg border p-2.5 transition-colors hover:border-foreground/20"
                     >
-                        <div>
-                            <p class="text-sm font-medium">
+                        <div class="min-w-0">
+                            <p class="truncate text-sm font-medium">
                                 {{ cls.class_name }}
                             </p>
-                            <p class="text-xs text-muted-foreground">
+                            <p class="truncate text-xs text-muted-foreground">
                                 {{ cls.course_name }} ·
                                 {{ cls.teacher_name ?? '-' }}
                             </p>
                         </div>
-                        <div class="text-right">
+                        <div class="shrink-0 text-right">
                             <p class="text-sm font-medium tabular-nums">
                                 {{ cls.date }}
                             </p>
-                            <p class="text-xs text-muted-foreground">
+                            <p
+                                class="text-xs text-muted-foreground tabular-nums"
+                            >
                                 {{ cls.start_time }}–{{ cls.end_time }}
                             </p>
                         </div>

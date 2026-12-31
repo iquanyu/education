@@ -124,6 +124,25 @@ const filteredTodos = computed(() =>
         ? props.todos
         : props.todos.filter((todo) => todo.type === activeFilter.value),
 );
+
+/** 列表按分类分组（概览卡顺序）；未知类型归入「其他」兜底组 */
+const groupedTodos = computed(() => {
+    const known = Object.keys(typeMeta);
+    const groups: { type: string; meta: TypeMeta; todos: TodoItem[] }[] = [];
+    for (const type of [...known, 'other']) {
+        const meta_ = type === 'other' ? fallbackMeta : typeMeta[type]!;
+        const todos =
+            type === 'other'
+                ? filteredTodos.value.filter(
+                      (todo) => !known.includes(todo.type),
+                  )
+                : filteredTodos.value.filter((todo) => todo.type === type);
+        if (todos.length > 0) {
+            groups.push({ type, meta: meta_, todos });
+        }
+    }
+    return groups;
+});
 </script>
 
 <template>
@@ -136,11 +155,15 @@ const filteredTodos = computed(() =>
                 <p
                     class="flex items-center gap-2 text-sm text-muted-foreground"
                 >
-                    {{
-                        total > 0
-                            ? `共 ${total} 项待处理`
-                            : '当前没有需要处理的事项'
-                    }}
+                    <template v-if="total > 0">
+                        共
+                        <span
+                            class="text-base font-semibold text-foreground tabular-nums"
+                            >{{ total }}</span
+                        >
+                        项待处理
+                    </template>
+                    <template v-else>当前没有需要处理的事项</template>
                     <span
                         v-if="activeFilter !== null"
                         class="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
@@ -165,12 +188,12 @@ const filteredTodos = computed(() =>
                 v-for="card in summaryCards"
                 :key="card.type"
                 type="button"
-                class="rounded-xl border bg-card text-left transition-all"
+                class="rounded-xl border bg-card text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
                 :class="[
                     activeFilter === card.type
                         ? 'border-transparent ring-2 ring-ring'
                         : 'hover:border-foreground/25',
-                    card.count === 0 ? 'opacity-60' : '',
+                    card.count === 0 ? 'pointer-events-none opacity-50' : '',
                 ]"
                 :aria-pressed="activeFilter === card.type"
                 :disabled="card.count === 0"
@@ -203,47 +226,76 @@ const filteredTodos = computed(() =>
             <CardContent class="p-0">
                 <div
                     v-if="filteredTodos.length === 0"
-                    class="flex flex-col items-center gap-2 py-16 text-muted-foreground"
+                    class="flex flex-col items-center gap-3 py-16 text-muted-foreground"
                 >
                     <div
-                        class="flex size-12 items-center justify-center rounded-full bg-muted"
+                        class="flex size-14 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950/50"
                     >
-                        <CheckCircle2 class="size-6 text-emerald-500" />
+                        <CheckCircle2 class="size-7 text-emerald-500" />
                     </div>
-                    <p class="text-sm">全部处理完毕，没有待办事项</p>
+                    <div class="text-center">
+                        <p class="text-sm font-medium text-foreground">
+                            全部处理完毕
+                        </p>
+                        <p class="mt-0.5 text-xs">
+                            {{
+                                activeFilter !== null
+                                    ? `「${meta(activeFilter).label}」没有待处理事项`
+                                    : '当前没有需要处理的事项'
+                            }}
+                        </p>
+                    </div>
                 </div>
                 <div v-else class="divide-y">
-                    <Link
-                        v-for="todo in filteredTodos"
-                        :key="todo.id"
-                        :href="todo.href"
-                        class="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
-                    >
-                        <span
-                            class="size-2 shrink-0 rounded-full"
-                            :class="meta(todo.type).dot"
-                        />
-                        <div class="min-w-0 flex-1">
-                            <p class="truncate text-sm font-medium">
-                                {{ todo.title }}
-                            </p>
-                            <p class="truncate text-xs text-muted-foreground">
-                                {{ todo.description }}
-                            </p>
-                        </div>
-                        <span
-                            class="hidden shrink-0 rounded-md px-2 py-0.5 text-xs sm:inline-block"
-                            :class="meta(todo.type).soft"
-                            :style="{}"
+                    <section v-for="group in groupedTodos" :key="group.type">
+                        <div
+                            class="flex items-center gap-2.5 bg-muted/40 px-4 py-2.5"
                         >
-                            <span :class="meta(todo.type).text">
-                                {{ meta(todo.type).label }}
+                            <span
+                                class="flex size-6 shrink-0 items-center justify-center rounded-md"
+                                :class="[group.meta.soft, group.meta.text]"
+                            >
+                                <component
+                                    :is="group.meta.icon"
+                                    class="size-3.5"
+                                />
                             </span>
-                        </span>
-                        <ArrowRight
-                            class="size-4 shrink-0 text-muted-foreground/50 transition-all group-hover:translate-x-0.5 group-hover:text-foreground"
-                        />
-                    </Link>
+                            <span class="text-sm font-medium">
+                                {{ group.meta.label }}
+                            </span>
+                            <span
+                                class="rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground tabular-nums"
+                            >
+                                {{ group.todos.length }}
+                            </span>
+                        </div>
+                        <ul class="divide-y">
+                            <li v-for="todo in group.todos" :key="todo.id">
+                                <Link
+                                    :href="todo.href"
+                                    class="group flex items-center gap-3 px-4 py-2.5 pl-5 transition-colors hover:bg-muted/50"
+                                >
+                                    <span
+                                        class="size-1.5 shrink-0 rounded-full"
+                                        :class="group.meta.dot"
+                                    />
+                                    <div class="min-w-0 flex-1">
+                                        <p class="truncate text-sm font-medium">
+                                            {{ todo.title }}
+                                        </p>
+                                        <p
+                                            class="truncate text-xs text-muted-foreground"
+                                        >
+                                            {{ todo.description }}
+                                        </p>
+                                    </div>
+                                    <ArrowRight
+                                        class="size-4 shrink-0 text-muted-foreground/50 transition-all group-hover:translate-x-0.5 group-hover:text-foreground"
+                                    />
+                                </Link>
+                            </li>
+                        </ul>
+                    </section>
                 </div>
             </CardContent>
         </Card>
