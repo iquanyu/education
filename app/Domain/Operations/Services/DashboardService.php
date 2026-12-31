@@ -168,10 +168,34 @@ class DashboardService
      */
     protected function todayClasses(User $user, string $today): array
     {
-        $today = collect($this->classesInRange($user, $today, $today))
-            ->map(function (CourseClass $class) use ($today) {
-                $presence = $this->presenceFor($class->id, $today);
-                $studentCount = $this->activeStudentCount($class->id, $today);
+        $classes = $this->classesInRange($user, $today, $today);
+
+        if ($classes === []) {
+            return [];
+        }
+
+        // 每班一次 → 全部班级一次：两条分组聚合替代循环内逐班 COUNT（N+1 修复）
+        $classIds = array_map(fn (CourseClass $class) => $class->id, $classes);
+        $presenceByClass = AttendanceRecord::query()
+            ->whereIntegerInRaw('course_class_id', $classIds)
+            ->whereDate('class_date', $today)
+            ->toBase()
+            ->get()
+            ->countBy(fn (object $record) => (int) $record->course_class_id);
+        $studentCountByClass = Enrollment::query()
+            ->whereIntegerInRaw('course_class_id', $classIds)
+            ->where('status', EnrollmentStatus::Active)
+            ->where(fn ($q) => $q
+                ->whereNull('enrolled_at')
+                ->orWhere('enrolled_at', '<=', $today.' 23:59:59'))
+            ->toBase()
+            ->get(['course_class_id'])
+            ->countBy(fn (object $row) => (int) $row->course_class_id);
+
+        $today = collect($classes)
+            ->map(function (CourseClass $class) use ($today, $presenceByClass, $studentCountByClass) {
+                $presence = $presenceByClass->get($class->id, 0);
+                $studentCount = $studentCountByClass->get($class->id, 0);
 
                 return [
                     'id' => $class->id,
@@ -323,24 +347,5 @@ class DashboardService
         }
 
         return $query;
-    }
-
-    protected function presenceFor(int $classId, string $date): int
-    {
-        return AttendanceRecord::query()
-            ->where('course_class_id', $classId)
-            ->whereDate('class_date', $date)
-            ->count();
-    }
-
-    protected function activeStudentCount(int $classId, string $date): int
-    {
-        return Enrollment::query()
-            ->where('course_class_id', $classId)
-            ->where('status', EnrollmentStatus::Active)
-            ->where(fn ($q) => $q
-                ->whereNull('enrolled_at')
-                ->orWhere('enrolled_at', '<=', $date.' 23:59:59'))
-            ->count();
     }
 }
