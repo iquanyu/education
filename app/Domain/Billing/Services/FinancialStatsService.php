@@ -5,6 +5,7 @@ namespace App\Domain\Billing\Services;
 use App\Domain\Billing\Data\PaymentMethod;
 use App\Domain\Billing\Data\PaymentStatus;
 use App\Domain\Billing\Models\Payment;
+use App\Domain\Billing\Models\PaymentRefund;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -114,10 +115,18 @@ class FinancialStatsService
             ? (clone $this->paidQuery($todayFrom, $todayTo))->count()
             : 0;
 
+        // 退费对冲（payment_refunds 是独立凭证，不在 payments 金额里扣减）
+        $totalRefunded = PaymentRefund::query()
+            ->when($dateFrom, fn (Builder $query) => $query->where('refund_date', '>=', $dateFrom))
+            ->when($dateTo, fn (Builder $query) => $query->where('refund_date', '<=', $dateTo))
+            ->sum('amount');
+
         return [
             'total_revenue' => round((float) $totalRevenue, 2),
             'total_discount' => round((float) $totalDiscount, 2),
             'total_original' => round((float) $totalOriginal, 2),
+            'total_refunded' => round((float) $totalRefunded, 2),
+            'net_revenue' => round((float) ($totalRevenue - $totalRefunded), 2),
             'today_revenue' => round((float) $todayRevenue, 2),
             'month_revenue' => round((float) $monthRevenue, 2),
             'total_payments' => $totalPayments,

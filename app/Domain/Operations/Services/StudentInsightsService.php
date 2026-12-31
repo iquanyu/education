@@ -2,6 +2,7 @@
 
 namespace App\Domain\Operations\Services;
 
+use App\Domain\Enrollment\Data\PaymentStatus;
 use App\Domain\Directory\Models\School;
 use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Student\Data\SchoolStage;
@@ -42,9 +43,36 @@ class StudentInsightsService
                 'student_id' => $egoStudentId,
             ],
             'schools' => School::query()->orderBy('name')->get(['id', 'name']),
+            'trialFunnel' => $this->trialFunnel(),
             'matrix' => $tab === 'matrix' ? $this->schoolGradeMatrix($schoolId) : null,
             'channels' => $tab === 'channels' ? $this->channelStats() : null,
             'ego' => $tab === 'graph' && $egoStudentId ? $this->egoGraph($egoStudentId) : null,
+        ];
+    }
+
+    /**
+     * 试听转化漏斗：试听 N 人 → 确认 M 人（含已缴费）。
+     *
+     * @return array{month_trials: int, month_confirmed: int, conversion_rate: float|null}
+     */
+    protected function trialFunnel(): array
+    {
+        $enrollments = Enrollment::query()
+            ->whereIn('payment_status', [PaymentStatus::Trial->value, PaymentStatus::PendingPayment->value, PaymentStatus::Paid->value])
+            ->whereNotNull('trial_at')
+            ->get(['student_id', 'trial_at', 'confirmed_at']);
+
+        $inWindow = fn ($date): bool => Carbon::parse($date)->gte(now()->subDays(30));
+
+        $recent = $enrollments->filter(fn ($e) => $inWindow($e->trial_at));
+        $confirmed = $recent->filter(fn ($e) => $e->confirmed_at !== null);
+
+        return [
+            'month_trials' => $recent->count(),
+            'month_confirmed' => $confirmed->count(),
+            'conversion_rate' => $recent->count() > 0
+                ? round($confirmed->count() / $recent->count() * 100, 1)
+                : null,
         ];
     }
 

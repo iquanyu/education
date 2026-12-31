@@ -23,7 +23,9 @@ class StudentQuery
     public function paginate(Request $request): LengthAwarePaginator
     {
         $query = Student::query()
-            ->with(['school:id,name', 'community:id,name']);
+            ->with(['school:id,name', 'community:id,name'])
+            // 课次余额（Σ所有课程，跨域子查询）：列表催续费判断依据，负数=欠费
+            ->selectRaw('students.*, (select coalesce(sum(lesson_credit), 0) from student_course_credits where student_course_credits.student_id = students.id) as lesson_balance');
 
         if ($search = trim((string) $request->input('search'))) {
             $query->where(fn ($q) => $q
@@ -78,6 +80,7 @@ class StudentListDto
         public string $source,
         public string $tag,
         public string $tagLabel,
+        public int $lessonBalance,
     ) {}
 
     public static function from(Student $student, ?StudentTag $tag): self
@@ -100,6 +103,7 @@ class StudentListDto
             source: $student->source->value,
             tag: $tag->value,
             tagLabel: $tag->label(),
+            lessonBalance: (int) ($student->lesson_balance ?? 0),
         );
     }
 }

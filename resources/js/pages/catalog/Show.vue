@@ -38,6 +38,8 @@ const props = defineProps<{
         classes: ClassEntry[];
         finished_at: string | null;
         finished_by_name: string | null;
+        active_students: number;
+        total_revenue: number;
     };
 }>();
 
@@ -102,6 +104,27 @@ const statusBadgeClass: Record<string, string> = {
                 {{ course.description }}
             </CardContent>
         </Card>
+
+        <!-- 经营汇总：在读 + 累计实收 -->
+        <div
+            class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border"
+        >
+            <div class="bg-card p-3.5">
+                <p class="text-xs text-muted-foreground">在读学员</p>
+                <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                    {{ course.active_students }}
+                    <span class="text-xs font-normal text-muted-foreground"
+                        >人</span
+                    >
+                </p>
+            </div>
+            <div class="bg-card p-3.5">
+                <p class="text-xs text-muted-foreground">累计实收</p>
+                <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                    ¥{{ course.total_revenue.toFixed(2) }}
+                </p>
+            </div>
+        </div>
 
         <Card>
             <CardHeader class="flex-row items-center justify-between">

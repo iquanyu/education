@@ -67,6 +67,11 @@ const props = defineProps<{
     matrix: MatrixData | null;
     channels: ChannelsData | null;
     ego: EgoData | null;
+    trialFunnel: {
+        month_trials: number;
+        month_confirmed: number;
+        conversion_rate: number | null;
+    };
 }>();
 
 defineOptions({
@@ -143,6 +148,48 @@ const maxSourceCount = computed(() =>
                 >
                     {{ option.label }}
                 </button>
+            </div>
+        </div>
+
+        <!-- 试听转化漏斗（近 30 天） -->
+        <div
+            class="grid grid-cols-3 gap-px overflow-hidden rounded-xl border bg-border"
+        >
+            <div class="bg-card p-3.5">
+                <p class="text-xs text-muted-foreground">近 30 天试听</p>
+                <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                    {{ trialFunnel.month_trials }}
+                    <span class="text-xs font-normal text-muted-foreground"
+                        >人</span
+                    >
+                </p>
+            </div>
+            <div class="bg-card p-3.5">
+                <p class="text-xs text-muted-foreground">已确认报名</p>
+                <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                    {{ trialFunnel.month_confirmed }}
+                    <span class="text-xs font-normal text-muted-foreground"
+                        >人</span
+                    >
+                </p>
+            </div>
+            <div class="bg-card p-3.5">
+                <p class="text-xs text-muted-foreground">试听转化率</p>
+                <p
+                    class="mt-0.5 text-lg font-semibold tabular-nums"
+                    :class="
+                        (trialFunnel.conversion_rate ?? 0) >= 50
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                    "
+                >
+                    {{ trialFunnel.conversion_rate ?? '—'
+                    }}<span
+                        v-if="trialFunnel.conversion_rate !== null"
+                        class="text-xs font-normal text-muted-foreground"
+                        >%</span
+                    >
+                </p>
             </div>
         </div>
 

@@ -2,9 +2,14 @@
 
 namespace App\Http\Controllers\Admin\Catalog;
 
+use App\Domain\Billing\Data\PaymentMethod;
+use App\Domain\Billing\Data\PaymentStatus;
+use App\Domain\Billing\Models\Payment;
 use App\Domain\Catalog\Models\Course;
 use App\Domain\Catalog\Query\CourseQuery;
 use App\Domain\Catalog\Services\CourseService;
+use App\Domain\Enrollment\Data\EnrollmentStatus;
+use App\Domain\Enrollment\Models\Enrollment;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,12 +55,26 @@ class CourseController extends Controller
                 'status' => $class->status->value,
             ]);
 
+        // 单课程经营汇总：在读人数 + 累计实收（非结转，含已退费单的原实收）
+        $classIds = $course->classes->pluck('id');
+        $activeStudents = Enrollment::query()
+            ->whereIn('course_class_id', $classIds)
+            ->where('status', EnrollmentStatus::Active)
+            ->count();
+        $totalRevenue = (float) Payment::query()
+            ->where('course_id', $course->id)
+            ->where('status', PaymentStatus::Paid)
+            ->where('payment_method', '!=', PaymentMethod::Carry)
+            ->sum('final_amount');
+
         return Inertia::render('catalog/Show', [
             'course' => [
                 ...$course->only(['id', 'name', 'description', 'lesson_price', 'total_lessons', 'total_price', 'status', 'is_enrollable', 'start_date', 'end_date']),
                 'classes' => $classes,
                 'finished_at' => $course->finished_at?->toDateTimeString(),
                 'finished_by_name' => $course->finishReport?->finishedBy?->name,
+                'active_students' => $activeStudents,
+                'total_revenue' => round($totalRevenue, 2),
             ],
         ]);
     }

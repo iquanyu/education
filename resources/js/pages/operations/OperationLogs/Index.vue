@@ -33,8 +33,6 @@ interface OperationLogEntry {
     model_id: number | null;
     old_values: Record<string, unknown> | null;
     new_values: Record<string, unknown> | null;
-    ip_address: string | null;
-    user_agent: string | null;
     created_at: string;
     user: { id: number; name: string } | null;
 }
@@ -92,6 +90,41 @@ const applyFilter = (page = 1) => {
     );
 };
 
+// 常见日志字段中文名（未命中回退原字段名）
+const fieldLabels: Record<string, string> = {
+    name: '名称',
+    status: '状态',
+    phone: '手机号',
+    email: '邮箱',
+    title: '职称',
+    hourly_rate: '课时费',
+    bio: '简介',
+    grade: '年级',
+    remark: '备注',
+    sort: '排序',
+    lessons_delta: '课次变动',
+    results_count: '成绩条数',
+    amount: '金额',
+    lessons: '课次',
+    due_date: '缴费截止日',
+    drop_reason: '退班原因',
+    course_finish_balances: '结课余额',
+    student_finish_reports: '学员结课快照',
+};
+
+const fieldValue = (value: unknown): string => {
+    if (value === null || value === '') {
+        return '空';
+    }
+    if (typeof value === 'object') {
+        const obj = value as Record<string, unknown>;
+        return Object.keys(obj).length > 0
+            ? `${Object.keys(obj).length} 项`
+            : '空';
+    }
+    return String(value);
+};
+
 const formatValues = (values: Record<string, unknown> | null): string => {
     if (!values) {
         return '—';
@@ -99,7 +132,10 @@ const formatValues = (values: Record<string, unknown> | null): string => {
 
     return Object.entries(values)
         .slice(0, 6)
-        .map(([key, value]) => `${key}=${String(value)}`)
+        .map(
+            ([key, value]) =>
+                `${fieldLabels[key] ?? key}: ${fieldValue(value)}`,
+        )
         .join(' · ');
 };
 </script>
@@ -211,13 +247,12 @@ const formatValues = (values: Record<string, unknown> | null): string => {
                             <TableHead>动作</TableHead>
                             <TableHead>描述</TableHead>
                             <TableHead>值变化</TableHead>
-                            <TableHead>IP</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         <TableRow v-if="logs.data.length === 0">
                             <TableCell
-                                :colspan="7"
+                                :colspan="6"
                                 class="h-24 text-center text-muted-foreground"
                             >
                                 暂无操作日志
@@ -254,11 +289,6 @@ const formatValues = (values: Record<string, unknown> | null): string => {
                                 <div v-if="log.new_values">
                                     新：{{ formatValues(log.new_values) }}
                                 </div>
-                            </TableCell>
-                            <TableCell
-                                class="whitespace-nowrap text-muted-foreground"
-                            >
-                                {{ log.ip_address ?? '—' }}
                             </TableCell>
                         </TableRow>
                     </TableBody>

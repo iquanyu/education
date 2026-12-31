@@ -12,6 +12,7 @@ use App\Domain\Faculty\Services\TeacherService;
 use App\Domain\Scheduling\Data\ClassStatus;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Http\Controllers\Controller;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -93,6 +94,13 @@ class TeacherController extends Controller
                 'active_classes' => $classes->where('status', ClassStatus::Active)->count(),
                 'total_classes' => $classes->count(),
                 'total_lessons' => $classes->sum(fn (CourseClass $class): int => count($class->class_dates ?? [])),
+                // 本月已排课次（发课时费的区间口径）：排课日 ∈ 本月，停课班剔除
+                'month_lessons' => $classes
+                    ->where('status', ClassStatus::Active)
+                    ->sum(fn (CourseClass $class): int => count(array_filter(
+                        $class->class_dates ?? [],
+                        fn (string $date): bool => Carbon::parse($date)->isCurrentMonth(),
+                    ))),
             ],
         ]);
     }

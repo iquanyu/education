@@ -64,6 +64,7 @@ interface ClassRow {
     startTime: string;
     endTime: string;
     maxStudents: number;
+    activeStudents: number;
     lessonsCount: number;
     firstDate: string | null;
     lastDate: string | null;
@@ -319,7 +320,7 @@ watch([search, statusFilter, courseFilter], () => {
                                     >课次区间</TableHead
                                 >
                                 <TableHead class="font-semibold"
-                                    >人数上限</TableHead
+                                    >在读/上限</TableHead
                                 >
                                 <TableHead class="font-semibold"
                                     >状态</TableHead
@@ -382,12 +383,21 @@ watch([search, statusFilter, courseFilter], () => {
                                         共 {{ cls.lessonsCount }} 次
                                     </div>
                                 </TableCell>
-                                <TableCell>
-                                    {{
-                                        cls.maxStudents === 0
-                                            ? '不限'
-                                            : cls.maxStudents
-                                    }}
+                                <TableCell class="tabular-nums">
+                                    <span
+                                        :class="
+                                            cls.maxStudents > 0 &&
+                                            cls.activeStudents >=
+                                                cls.maxStudents
+                                                ? 'font-medium text-red-600 dark:text-red-400'
+                                                : ''
+                                        "
+                                    >
+                                        {{ cls.activeStudents
+                                        }}<template v-if="cls.maxStudents > 0">
+                                            /{{ cls.maxStudents }}</template
+                                        >
+                                    </span>
                                 </TableCell>
                                 <TableCell>
                                     <span

@@ -79,6 +79,8 @@ interface DailyRevenue {
 const props = defineProps<{
     overview: {
         total_revenue: number;
+        total_refunded: number;
+        net_revenue: number;
         total_discount: number;
         total_original: number;
         today_revenue: number;
@@ -249,13 +251,15 @@ const pieChartOptions = {
         <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
             <Card>
                 <CardContent class="p-4">
-                    <div class="text-xs text-muted-foreground">总收入</div>
+                    <div class="text-xs text-muted-foreground">
+                        净收入（本期）
+                    </div>
                     <div class="text-xl font-bold tabular-nums">
-                        ¥{{ formatAmount(overview.total_revenue) }}
+                        ¥{{ formatAmount(overview.net_revenue) }}
                     </div>
                     <div class="text-xs text-muted-foreground tabular-nums">
-                        原价 ¥{{ formatAmount(overview.total_original) }} · 优惠
-                        ¥{{ formatAmount(overview.total_discount) }}
+                        实收 ¥{{ formatAmount(overview.total_revenue) }} · 退费
+                        ¥{{ formatAmount(overview.total_refunded) }}
                     </div>
                 </CardContent>
             </Card>

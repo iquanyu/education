@@ -81,6 +81,7 @@ interface Student {
     source: string;
     tag: string;
     tagLabel: string;
+    lessonBalance: number;
 }
 
 interface Paginated<T> {
@@ -305,6 +306,9 @@ const confirmDelete = () => {
                                     >家长联系</TableHead
                                 >
                                 <TableHead class="font-semibold"
+                                    >课次余额</TableHead
+                                >
+                                <TableHead class="font-semibold"
                                     >来源</TableHead
                                 >
                                 <TableHead class="w-[70px]"></TableHead>
@@ -312,7 +316,7 @@ const confirmDelete = () => {
                         </TableHeader>
                         <TableBody>
                             <TableRow v-if="students.data.length === 0">
-                                <TableCell colspan="6" class="h-32 text-center">
+                                <TableCell colspan="7" class="h-32 text-center">
                                     <div
                                         class="flex flex-col items-center gap-2"
                                     >
@@ -480,6 +484,17 @@ const confirmDelete = () => {
                                     >
                                         {{ student.parentPhone }}
                                     </div>
+                                </TableCell>
+                                <TableCell>
+                                    <span
+                                        class="font-medium tabular-nums"
+                                        :class="
+                                            student.lessonBalance < 0
+                                                ? 'text-red-600 dark:text-red-400'
+                                                : ''
+                                        "
+                                        >{{ student.lessonBalance }}</span
+                                    >
                                 </TableCell>
                                 <TableCell>
                                     {{

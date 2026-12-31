@@ -45,6 +45,7 @@ const props = defineProps<{
         active_classes: number;
         total_classes: number;
         total_lessons: number;
+        month_lessons: number;
     };
 }>();
 
@@ -126,7 +127,13 @@ defineOptions({
                 <CardHeader>
                     <CardTitle class="text-base">任教概况</CardTitle>
                 </CardHeader>
-                <CardContent class="grid grid-cols-3 gap-4">
+                <CardContent class="grid grid-cols-4 gap-4">
+                    <div class="rounded-md border p-3">
+                        <p class="text-xs text-muted-foreground">本月课次</p>
+                        <p class="text-xl font-semibold tabular-nums">
+                            {{ stats.month_lessons }}
+                        </p>
+                    </div>
                     <div class="rounded-md border p-3">
                         <p class="text-xs text-muted-foreground">开课中班级</p>
                         <p class="text-xl font-semibold tabular-nums">
