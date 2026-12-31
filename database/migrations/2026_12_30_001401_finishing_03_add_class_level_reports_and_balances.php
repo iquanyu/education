@@ -17,15 +17,20 @@ return new class extends Migration
         Schema::table('course_finish_reports', function (Blueprint $table) {
             $table->foreignId('class_id')->nullable()->after('course_id')->constrained('course_classes')->nullOnDelete();
         });
+        // MySQL：course_id 的 unique 索引被 FK 依赖，须先拆 FK 再换普通索引
         Schema::table('course_finish_reports', function (Blueprint $table) {
+            $table->dropForeign(['course_id']);
             $table->dropUnique(['course_id']);
+            $table->foreign('course_id')->references('id')->on('courses')->cascadeOnDelete();
         });
         Schema::table('course_finish_reports', function (Blueprint $table) {
             $table->index(['course_id', 'class_id']);
         });
 
         Schema::table('course_finish_balances', function (Blueprint $table) {
+            $table->dropForeign(['course_id']);
             $table->dropUnique(['course_id', 'student_id']);
+            $table->foreign('course_id')->references('id')->on('courses')->cascadeOnDelete();
         });
         Schema::table('course_finish_balances', function (Blueprint $table) {
             $table->index(['course_id', 'student_id', 'status']);
@@ -36,12 +41,16 @@ return new class extends Migration
     {
         Schema::table('course_finish_balances', function (Blueprint $table) {
             $table->dropIndex(['course_id', 'student_id', 'status']);
+            $table->dropForeign(['course_id']);
             $table->unique(['course_id', 'student_id']);
+            $table->foreign('course_id')->references('id')->on('courses')->cascadeOnDelete();
         });
 
         Schema::table('course_finish_reports', function (Blueprint $table) {
             $table->dropIndex(['course_id', 'class_id']);
+            $table->dropForeign(['course_id']);
             $table->unique(['course_id']);
+            $table->foreign('course_id')->references('id')->on('courses')->cascadeOnDelete();
             $table->dropConstrainedForeignId('class_id');
         });
     }

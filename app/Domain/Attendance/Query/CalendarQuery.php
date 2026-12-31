@@ -204,9 +204,12 @@ class CalendarQuery
     {
         $classIds = $classes->pluck('id')->all();
 
+        // date cast 半开区间（纪律 #13）：闭区间字符串边界在月末最后一天会漏记录
+        // （存库 'Y-m-d 00:00:00' > 边界 'Y-m-d'）
         $records = AttendanceRecord::query()
             ->whereIn('course_class_id', $classIds)
-            ->whereBetween('class_date', [$start->toDateString(), $end->toDateString()])
+            ->where('class_date', '>=', $start->toDateString())
+            ->where('class_date', '<', $end->copy()->addDay()->toDateString())
             ->get(['course_class_id', 'student_id', 'class_date', 'status']);
 
         // 在籍集合（复用 enrolledCounts 的口径：先按班取名单，再按日过滤）
