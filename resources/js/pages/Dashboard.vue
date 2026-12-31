@@ -196,70 +196,77 @@ const attendanceCategories = computed(() => [
 <template>
     <Head title="仪表盘" />
 
-    <div class="space-y-6 p-6">
-        <div>
+    <div class="space-y-4 p-6">
+        <div class="flex items-baseline gap-3">
             <h1 class="text-2xl font-semibold tracking-tight">仪表盘</h1>
             <p class="text-sm text-muted-foreground">经营概览与今日工作台</p>
         </div>
 
-        <!-- 统计卡片 -->
-        <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <!-- KPI：业务 4 卡 + 财务 3 卡（admin/staff）一行紧凑展示 -->
+        <div
+            class="grid grid-cols-2 gap-3 sm:grid-cols-4"
+            :class="data.canViewFinance ? 'xl:grid-cols-7' : ''"
+        >
             <StatCard
+                compact
                 label="在读学员"
                 :value="data.stats.active"
                 :suffix="`/ 共 ${data.stats.total}`"
-                :trend="data.trends.students.data"
                 :icon="Users"
             />
             <StatCard
+                compact
                 label="今日班级"
                 :value="data.businessStats.todayClasses"
                 :icon="CalendarCheck"
             />
             <StatCard
-                label="本月新增学员"
+                compact
+                label="本月新增"
                 :value="data.businessStats.monthNewStudents"
                 :delta="monthDelta(data.trends.students.data)"
                 :icon="UserPlus"
             />
             <StatCard
+                compact
                 label="欠费学员"
                 :value="data.businessStats.overduePayments"
                 tone="negative"
                 :icon="AlertTriangle"
             />
+            <template v-if="data.canViewFinance">
+                <StatCard
+                    compact
+                    label="本月收入"
+                    :value="formatMoney(data.businessStats.monthIncome)"
+                    :trend="data.trends.income.data"
+                    :delta="monthDelta(data.trends.income.data)"
+                />
+                <StatCard
+                    compact
+                    label="本月退费"
+                    :value="`-${formatMoney(data.businessStats.monthRefund)}`"
+                    tone="warning"
+                    :trend="data.trends.income.data"
+                />
+                <StatCard
+                    compact
+                    label="本月净收"
+                    :value="formatMoney(data.businessStats.monthNetIncome)"
+                    tone="positive"
+                    :trend="data.trends.income.data"
+                    :delta="monthDelta(data.trends.income.data)"
+                />
+            </template>
         </div>
 
-        <!-- 财务卡片（admin/staff） -->
-        <div v-if="data.canViewFinance" class="grid gap-4 md:grid-cols-3">
-            <StatCard
-                label="本月收入"
-                :value="formatMoney(data.businessStats.monthIncome)"
-                :delta="monthDelta(data.trends.income.data)"
-                :trend="data.trends.income.data"
-            />
-            <StatCard
-                label="本月退费"
-                :value="`-${formatMoney(data.businessStats.monthRefund)}`"
-                tone="warning"
-                :trend="data.trends.income.data"
-            />
-            <StatCard
-                label="本月净收"
-                :value="formatMoney(data.businessStats.monthNetIncome)"
-                tone="positive"
-                :delta="monthDelta(data.trends.income.data)"
-                :trend="data.trends.income.data"
-            />
-        </div>
-
-        <div class="grid gap-4 lg:grid-cols-2">
+        <div class="grid gap-3 lg:grid-cols-2">
             <!-- 今日课表 -->
             <Card>
                 <CardHeader>
                     <CardTitle class="text-base">今日课表</CardTitle>
                 </CardHeader>
-                <CardContent class="space-y-2">
+                <CardContent class="space-y-1.5">
                     <div
                         v-if="data.todayClasses.length === 0"
                         class="py-8 text-center text-sm text-muted-foreground"
@@ -269,10 +276,10 @@ const attendanceCategories = computed(() => [
                     <div
                         v-for="cls in data.todayClasses"
                         :key="cls.id"
-                        class="flex items-center justify-between rounded border p-3"
+                        class="flex items-center justify-between rounded border p-2.5"
                     >
                         <div>
-                            <p class="font-medium">
+                            <p class="text-sm font-medium">
                                 {{ cls.class_name }}
                                 <span
                                     class="ml-1 text-xs text-muted-foreground"
@@ -333,7 +340,7 @@ const attendanceCategories = computed(() => [
                         v-for="todo in data.todos"
                         :key="todo.id"
                         :href="todo.href"
-                        class="flex items-center justify-between rounded border p-3 hover:bg-muted/50"
+                        class="flex items-center justify-between rounded border p-2.5 hover:bg-muted/50"
                     >
                         <div>
                             <p class="text-sm font-medium">{{ todo.title }}</p>
@@ -388,10 +395,12 @@ const attendanceCategories = computed(() => [
                     <div
                         v-for="cls in data.upcomingClasses"
                         :key="`${cls.id}-${cls.date}`"
-                        class="flex items-center justify-between rounded border p-3"
+                        class="flex items-center justify-between rounded border p-2.5"
                     >
                         <div>
-                            <p class="font-medium">{{ cls.class_name }}</p>
+                            <p class="text-sm font-medium">
+                                {{ cls.class_name }}
+                            </p>
                             <p class="text-xs text-muted-foreground">
                                 {{ cls.course_name }} ·
                                 {{ cls.teacher_name ?? '-' }}

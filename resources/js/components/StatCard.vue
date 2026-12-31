@@ -18,11 +18,14 @@ interface Props {
     /** 追加在数值上的补充说明（如 / 共 20） */
     suffix?: string;
     valueClass?: string;
+    /** 紧凑模式：窄内边距 + 小字号，KPI 一行多卡场景 */
+    compact?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
     tone: 'default',
     valueClass: '',
+    compact: false,
 });
 
 const toneClass = computed(
@@ -85,7 +88,7 @@ const spark = computed(() => {
 
 <template>
     <Card class="select-none">
-        <CardContent class="p-5">
+        <CardContent :class="compact ? 'p-3.5' : 'p-5'">
             <div class="flex items-start justify-between">
                 <p class="text-sm text-muted-foreground">{{ label }}</p>
                 <component
@@ -96,8 +99,12 @@ const spark = computed(() => {
             </div>
 
             <p
-                class="mt-3 flex items-baseline gap-2 font-semibold tracking-tight tabular-nums"
-                :class="[toneClass, valueClass || 'text-4xl']"
+                class="flex items-baseline gap-2 font-semibold tracking-tight tabular-nums"
+                :class="[
+                    toneClass,
+                    valueClass || (compact ? 'text-2xl' : 'text-4xl'),
+                    compact ? 'mt-1.5' : 'mt-3',
+                ]"
             >
                 {{ value }}
                 <span
@@ -108,7 +115,10 @@ const spark = computed(() => {
                 </span>
             </p>
 
-            <div class="mt-1 flex h-5 items-center gap-1.5 text-sm">
+            <div
+                class="flex h-5 items-center gap-1.5 text-sm"
+                :class="compact ? 'mt-0.5' : 'mt-1'"
+            >
                 <span
                     v-if="delta"
                     class="flex items-center gap-0.5 font-medium"
@@ -134,7 +144,7 @@ const spark = computed(() => {
                 v-if="spark"
                 :viewBox="`0 0 ${spark.width} ${spark.height}`"
                 preserveAspectRatio="none"
-                class="mt-3 h-9 w-full"
+                :class="compact ? 'mt-2 h-6 w-full' : 'mt-3 h-9 w-full'"
                 aria-hidden="true"
             >
                 <path :d="spark.area" class="fill-foreground/[0.05]" />
