@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     ArrowRightLeft,
     BadgeCheck,
     CalendarDays,
     ClipboardCheck,
-    Clock,
     DoorOpen,
     History,
-    MapPin,
     Pause,
     Play,
     CheckCircle2,
@@ -18,7 +16,6 @@ import {
     UserCog,
     UserMinus,
     UserPlus,
-    Users,
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
@@ -127,8 +124,18 @@ interface SubstitutionEntry {
     createdByName: string | null;
 }
 
+interface ScheduleDate {
+    date: string;
+    monthDay: string;
+    weekday: string;
+    state: 'past' | 'today' | 'upcoming';
+}
+
 const props = defineProps<{
     courseClass: ClassDetail;
+    classDates: string[];
+    excludedDates: string[];
+    remark: string | null;
     roster: RosterEntry[];
     transferTargets: TransferTarget[];
     suspensions: SuspensionEntry[];
@@ -158,6 +165,65 @@ defineOptions({
 
 const activeCount = computed(
     () => props.roster.filter((e) => e.status === 'active').length,
+);
+
+/** 课次进度：已上 / 今日 / 待上 */
+const scheduleStats = computed(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const dates = [...props.classDates].sort();
+    return {
+        past: dates.filter((d) => d < today).length,
+        today: dates.filter((d) => d === today).length,
+        upcoming: dates.filter((d) => d > today).length,
+    };
+});
+
+/** 报名进度条宽度（maxStudents=0 视为不限，不显示条） */
+const enrollmentPercentage = computed(() =>
+    props.courseClass.maxStudents > 0
+        ? Math.min(
+              100,
+              Math.round(
+                  (activeCount.value / props.courseClass.maxStudents) * 100,
+              ),
+          )
+        : null,
+);
+
+const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
+
+/** 课表按月分组日期 chips（past 灰 / today 高亮 / upcoming 常规） */
+const scheduleDateGroups = computed(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const groups = new Map<string, { month: string; items: ScheduleDate[] }>();
+
+    for (const date of [...props.classDates].sort()) {
+        const parsed = new Date(`${date}T00:00:00`);
+        const key = `${parsed.getFullYear()}年${parsed.getMonth() + 1}月`;
+        const chip: ScheduleDate = {
+            date,
+            monthDay: `${parsed.getMonth() + 1}/${parsed.getDate()}`,
+            weekday: `周${WEEKDAY_LABELS[parsed.getDay()] ?? ''}`,
+            state:
+                date === today ? 'today' : date < today ? 'past' : 'upcoming',
+        };
+
+        if (!groups.has(key)) {
+            groups.set(key, { month: key, items: [] });
+        }
+        groups.get(key)!.items.push(chip);
+    }
+
+    return [...groups.values()];
+});
+
+const statusLabel = computed(
+    () =>
+        ({
+            active: '开课中',
+            inactive: '已停课',
+            finished: '已结课',
+        })[props.courseClass.status] ?? props.courseClass.status,
 );
 
 const capacityLabel = computed(() =>
@@ -462,7 +528,7 @@ const submitSubstitution = () => {
             <Button
                 variant="ghost"
                 size="sm"
-                class="gap-1"
+                class="-ml-2 gap-1"
                 @click="router.get('/admin/classes')"
             >
                 <ArrowLeft class="size-4" /> 返回班级列表
@@ -541,59 +607,187 @@ const submitSubstitution = () => {
         </div>
 
         <Card>
-            <CardContent class="grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-4">
-                <div class="space-y-1">
-                    <p class="text-xs text-muted-foreground">课程 / 班级</p>
-                    <p class="font-medium">
-                        {{ courseClass.courseName }} · {{ courseClass.name }}
-                    </p>
+            <CardContent class="space-y-5 p-6">
+                <!-- 标题行 -->
+                <div class="flex flex-wrap items-center gap-3">
+                    <h1 class="text-2xl font-semibold tracking-tight">
+                        {{ courseClass.name }}
+                    </h1>
+                    <span
+                        class="rounded px-1.5 py-0.5 text-xs"
+                        :class="statusBadgeClass[courseClass.status]"
+                    >
+                        {{ statusLabel }}
+                    </span>
+                    <span class="text-sm text-muted-foreground">
+                        {{ courseClass.courseName }}
+                    </span>
                 </div>
-                <div class="space-y-1">
-                    <p class="text-xs text-muted-foreground">授课教师</p>
-                    <p class="flex items-center gap-1 font-medium">
-                        <Users class="size-3.5 text-muted-foreground" />
-                        {{ courseClass.teacherName || '未安排' }}
-                    </p>
-                </div>
-                <div class="space-y-1">
-                    <p class="text-xs text-muted-foreground">时间 / 教室</p>
-                    <p class="flex items-center gap-1 font-medium">
-                        <Clock class="size-3.5 text-muted-foreground" />
-                        {{ courseClass.startTime }}-{{ courseClass.endTime }}
-                        <MapPin
-                            v-if="courseClass.classroomName"
-                            class="size-3.5 text-muted-foreground"
-                        />
-                        {{ courseClass.classroomName || '' }}
-                    </p>
-                </div>
-                <div class="space-y-1">
-                    <p class="text-xs text-muted-foreground">
-                        课次 / 人数 / 状态
-                    </p>
-                    <p class="flex items-center gap-2 font-medium">
-                        <CalendarDays class="size-3.5 text-muted-foreground" />
-                        {{ courseClass.lessonsCount }} 课次（{{
-                            courseClass.firstDate
-                        }}
-                        ~ {{ courseClass.lastDate }}）
-                        <span
-                            class="rounded px-1.5 py-0.5 text-xs"
-                            :class="statusBadgeClass[courseClass.status]"
+
+                <!-- 信息六格 -->
+                <div
+                    class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6"
+                >
+                    <div>
+                        <p class="text-xs text-muted-foreground">课程</p>
+                        <Link
+                            :href="`/admin/courses/${courseClass.courseId}`"
+                            class="truncate font-medium hover:text-primary hover:underline"
                         >
-                            {{
-                                courseClass.status === 'active'
-                                    ? '开课中'
-                                    : courseClass.status === 'inactive'
-                                      ? '已停课'
-                                      : '已结课'
+                            {{ courseClass.courseName }}
+                        </Link>
+                    </div>
+                    <div>
+                        <p class="text-xs text-muted-foreground">授课教师</p>
+                        <p class="font-medium">
+                            {{ courseClass.teacherName || '未安排' }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-muted-foreground">教室</p>
+                        <p class="font-medium">
+                            {{ courseClass.classroomName || '未指定' }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-muted-foreground">上课时间</p>
+                        <p class="font-medium tabular-nums">
+                            {{ courseClass.startTime }}-{{
+                                courseClass.endTime
                             }}
-                        </span>
-                        <span class="text-muted-foreground">
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-muted-foreground">课次区间</p>
+                        <p class="font-medium tabular-nums">
+                            {{ courseClass.firstDate ?? '—' }} ~
+                            {{ courseClass.lastDate ?? '—' }}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-muted-foreground">报名</p>
+                        <p class="font-medium tabular-nums">
                             {{ capacityLabel }}
-                        </span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 报名进度条 -->
+                <div
+                    v-if="enrollmentPercentage !== null"
+                    class="flex items-center gap-3"
+                >
+                    <div
+                        class="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
+                    >
+                        <div
+                            class="h-full rounded-full bg-primary transition-all"
+                            :style="{
+                                width: `${enrollmentPercentage}%`,
+                            }"
+                        />
+                    </div>
+                    <span class="text-xs text-muted-foreground tabular-nums">
+                        {{ enrollmentPercentage }}%
+                    </span>
+                </div>
+            </CardContent>
+        </Card>
+
+        <!-- 课表日期（按月分组：已上灰 / 今日高亮 / 待上常规） -->
+        <Card v-if="classDates.length > 0">
+            <CardContent class="space-y-4 p-6">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 text-sm font-medium">
+                        <CalendarDays class="size-4 text-muted-foreground" />
+                        课表日期
+                    </div>
+                    <p class="text-xs text-muted-foreground tabular-nums">
+                        共 {{ classDates.length }} 课次 · 已上
+                        {{ scheduleStats.past }}
+                        <template v-if="scheduleStats.today > 0">
+                            · 今日
+                            <span class="font-medium text-primary">{{
+                                scheduleStats.today
+                            }}</span>
+                        </template>
+                        · 待上 {{ scheduleStats.upcoming }}
                     </p>
                 </div>
+                <div class="space-y-4">
+                    <div
+                        v-for="group in scheduleDateGroups"
+                        :key="group.month"
+                        class="space-y-2"
+                    >
+                        <div
+                            class="flex items-center gap-2 text-sm font-medium"
+                        >
+                            <span class="h-1.5 w-1.5 rounded-full bg-primary" />
+                            {{ group.month }}
+                            <span
+                                class="text-xs font-normal text-muted-foreground"
+                                >{{ group.items.length }} 节</span
+                            >
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <div
+                                v-for="item in group.items"
+                                :key="item.date"
+                                class="inline-flex min-w-[4.5rem] flex-col items-center rounded-lg border px-2.5 py-1.5 text-center"
+                                :class="{
+                                    'border-muted bg-muted/40 text-muted-foreground':
+                                        item.state === 'past',
+                                    'border-primary bg-primary/10 text-primary ring-1 ring-primary/20':
+                                        item.state === 'today',
+                                    'bg-background text-foreground':
+                                        item.state === 'upcoming',
+                                }"
+                                :title="item.date"
+                            >
+                                <span
+                                    class="text-sm font-semibold tabular-nums"
+                                    >{{ item.monthDay }}</span
+                                >
+                                <span class="text-[11px] opacity-80">{{
+                                    item.weekday
+                                }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div
+                    v-if="excludedDates.length > 0"
+                    class="rounded-lg border border-destructive/20 bg-destructive/5 p-3"
+                >
+                    <div
+                        class="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-destructive"
+                    >
+                        <CalendarDays class="size-4" />
+                        排除日期（改期留痕）
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <span
+                            v-for="date in excludedDates"
+                            :key="date"
+                            class="rounded border border-destructive/30 px-1.5 py-0.5 text-xs text-destructive tabular-nums"
+                        >
+                            {{ date }}
+                        </span>
+                    </div>
+                </div>
+            </CardContent>
+        </Card>
+
+        <!-- 备注 -->
+        <Card v-if="remark">
+            <CardContent class="p-6">
+                <div class="mb-2 text-sm font-medium">备注</div>
+                <p
+                    class="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground"
+                >
+                    {{ remark }}
+                </p>
             </CardContent>
         </Card>
 

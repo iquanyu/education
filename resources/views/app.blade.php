@@ -30,9 +30,13 @@
             }
         </style>
 
+        {{-- 课栈品牌图标（Chrome 对 /favicon.ico 缓存激进，多入口冗余声明） --}}
+        <link rel="icon" href="/icon.svg" type="image/svg+xml">
         <link rel="icon" href="/favicon.ico" sizes="any">
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png">
+        <link rel="icon" type="image/png" sizes="16x16" href="/icon-16.png">
+        <link rel="shortcut icon" href="/favicon.ico">
+        <link rel="apple-touch-icon" href="/apple-touch-icon-v2.png">
 
         @fonts
 

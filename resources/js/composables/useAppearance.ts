@@ -15,6 +15,13 @@ export function updateTheme(value: Appearance): void {
         return;
     }
 
+    if (marketingLightLock) {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.style.colorScheme = 'light';
+
+        return;
+    }
+
     if (value === 'system') {
         const mediaQueryList = window.matchMedia(
             '(prefers-color-scheme: dark)',
@@ -28,6 +35,27 @@ export function updateTheme(value: Appearance): void {
     } else {
         document.documentElement.classList.toggle('dark', value === 'dark');
     }
+}
+
+/** 落地页等营销页锁定浅色，忽略系统 / 用户 dark 偏好 */
+let marketingLightLock = false;
+
+export function setMarketingLightLock(locked: boolean): void {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    marketingLightLock = locked;
+
+    if (locked) {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.style.colorScheme = 'light';
+
+        return;
+    }
+
+    document.documentElement.style.colorScheme = '';
+    initializeTheme();
 }
 
 const setCookie = (name: string, value: string, days = 365) => {

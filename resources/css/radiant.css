@@ -1,0 +1,115 @@
+@theme {
+    --font-display:
+        'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei',
+        system-ui, sans-serif;
+    --radius-4xl: 2rem;
+}
+
+@keyframes move-x {
+    0% {
+        transform: translateX(var(--move-x-from));
+    }
+    100% {
+        transform: translateX(var(--move-x-to));
+    }
+}
+
+@keyframes radiant-hero-enter {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+        filter: blur(4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+        filter: blur(0);
+    }
+}
+
+.radiant-hero-enter {
+    opacity: 0;
+    animation: radiant-hero-enter 400ms ease-out forwards;
+}
+
+.radiant-hero-enter-1 {
+    animation-delay: 0ms;
+}
+
+.radiant-hero-enter-2 {
+    animation-delay: 100ms;
+}
+
+.radiant-hero-enter-3 {
+    animation-delay: 200ms;
+}
+
+.radiant-hero-enter-4 {
+    animation-delay: 300ms;
+}
+
+.radiant-hero-enter-5 {
+    animation-delay: 400ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .radiant-hero-enter {
+        opacity: 1;
+        animation: none;
+        filter: none;
+        transform: none;
+    }
+}
+
+/* Short viewports: landscape phones / short laptop windows */
+@media (max-height: 520px) {
+    .radiant-hero header {
+        padding-top: 0.75rem;
+    }
+
+    .radiant-hero-body {
+        justify-content: center;
+        padding-block: 0.75rem;
+    }
+
+    .radiant-hero-body .radiant-hero-enter-2 {
+        margin-top: 0.5rem;
+        font-size: 1.875rem;
+        line-height: 1.15;
+    }
+
+    .radiant-hero-body .radiant-hero-enter-3 {
+        margin-top: 0.75rem;
+        font-size: 0.875rem;
+        line-height: 1.5;
+    }
+
+    .radiant-hero-body .radiant-hero-enter-4 {
+        margin-top: 1rem;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 0.5rem 1rem;
+    }
+
+    .radiant-hero-body .radiant-hero-enter-4 > * {
+        width: auto;
+    }
+
+    .radiant-hero-body .radiant-hero-enter-5 {
+        margin-top: 0.75rem;
+    }
+}
+
+@media (max-height: 420px) {
+    .radiant-hero-body .radiant-hero-enter-3 {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+    }
+
+    .radiant-hero-body .radiant-hero-enter-5 {
+        display: none;
+    }
+}

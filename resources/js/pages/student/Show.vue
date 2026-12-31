@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { BookOpen, GraduationCap, User } from '@lucide/vue';
+import { BookOpen, GraduationCap, History, User } from '@lucide/vue';
 import {
     CategoryScale,
     Chart as ChartJS,
+    Filler,
     Legend,
     LinearScale,
     LineElement,
@@ -30,6 +31,7 @@ ChartJS.register(
     LinearScale,
     PointElement,
     LineElement,
+    Filler,
     Tooltip,
     Legend,
 );
@@ -73,7 +75,24 @@ const props = defineProps<{
         class_name: string;
         course_name: string;
         payment_status: string;
+        status: string;
+        status_value: string;
         enrolled_at: string | null;
+        dropped_at: string | null;
+    }[];
+    credits: {
+        course_id: number;
+        course_name: string;
+        lesson_credit: number;
+    }[];
+    creditLedgers: {
+        id: number;
+        type: string;
+        lessons_delta: number;
+        remark: string | null;
+        created_at: string;
+        course_name: string;
+        class_name: string | null;
     }[];
     examResults: ExamResultRow[];
 }>();
@@ -87,16 +106,57 @@ defineOptions({
     },
 });
 
+const activeEnrollments = computed(() =>
+    props.enrollments.filter((e) => e.status_value === 'active'),
+);
+const pastEnrollments = computed(() =>
+    props.enrollments.filter((e) => e.status_value !== 'active'),
+);
+const totalCredit = computed(() =>
+    props.credits.reduce((sum, c) => sum + c.lesson_credit, 0),
+);
+
+const ledgerTypeLabels: Record<string, string> = {
+    purchase: '缴费入账',
+    attendance: '上课扣减',
+    makeup: '补课',
+    transfer: '转班结转',
+    refund: '退费扣回',
+    adjust: '人工调整',
+    opening: '期初补录',
+    finish: '结课处置',
+};
+
+const ledgerTypeClass = (type: string): string => {
+    const delta =
+        props.creditLedgers.find((l) => l.type === type)?.lessons_delta ?? 0;
+    return delta >= 0 ? 'text-emerald-600' : 'text-red-600';
+};
+
 const trendData = computed(() => ({
     labels: props.examResults.map((row) => row.exam_date),
     datasets: [
         {
-            label: '得分率 %',
+            label: '得分率',
             data: props.examResults.map((row) => row.percentage),
-            borderColor: 'rgba(59, 130, 246, 0.9)',
-            backgroundColor: 'rgba(59, 130, 246, 0.2)',
-            tension: 0.25,
-            pointRadius: 3,
+            borderColor: '#3b82f6',
+            backgroundColor: (ctx: {
+                chart: { chartArea?: { top: number; bottom: number } };
+            }) => {
+                const area = ctx.chart.chartArea;
+                if (!area) return 'rgba(59, 130, 246, 0.12)';
+                const { ctx: c } = ctx.chart as unknown as {
+                    ctx: CanvasRenderingContext2D;
+                };
+                const g = c.createLinearGradient(0, area.top, 0, area.bottom);
+                g.addColorStop(0, 'rgba(59, 130, 246, 0.26)');
+                g.addColorStop(1, 'rgba(59, 130, 246, 0.02)');
+                return g;
+            },
+            tension: 0.4,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            borderWidth: 2,
             fill: true,
         },
     ],
@@ -105,17 +165,32 @@ const trendData = computed(() => ({
 const trendOptions = {
     responsive: true,
     maintainAspectRatio: false,
+    plugins: {
+        legend: { display: false },
+        tooltip: {
+            backgroundColor: 'rgba(24, 24, 27, 0.92)',
+            padding: 10,
+            cornerRadius: 8,
+            displayColors: false,
+        },
+    },
     scales: {
+        x: {
+            grid: { display: false },
+            border: { display: false },
+            ticks: { color: '#a1a1aa', font: { size: 11 } },
+        },
         y: {
             min: 0,
             max: 100,
+            grid: { color: 'rgba(161, 161, 170, 0.15)' },
+            border: { display: false },
             ticks: {
+                color: '#a1a1aa',
+                font: { size: 11 },
                 callback: (value: string | number) => `${value}%`,
             },
         },
-    },
-    plugins: {
-        legend: { display: false },
     },
 };
 
@@ -208,6 +283,46 @@ const profileRows = computed(() => [
             </Link>
         </div>
 
+        <!-- 概览统计 -->
+        <div
+            class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border"
+        >
+            <div class="bg-card p-3.5">
+                <p class="text-xs text-muted-foreground">剩余课次</p>
+                <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                    {{ totalCredit }}
+                    <span class="text-xs font-normal text-muted-foreground">
+                        节
+                    </span>
+                </p>
+                <p
+                    v-if="credits.length > 0"
+                    class="mt-0.5 truncate text-xs text-muted-foreground"
+                >
+                    <span
+                        v-for="(credit, index) in credits"
+                        :key="credit.course_id"
+                    >
+                        {{ index > 0 ? ' · ' : '' }}{{ credit.course_name }}
+                        {{ credit.lesson_credit }}
+                    </span>
+                </p>
+            </div>
+            <div class="bg-card p-3.5">
+                <p class="text-xs text-muted-foreground">班级</p>
+                <p class="mt-0.5 text-lg font-semibold tabular-nums">
+                    {{ activeEnrollments.length }}
+                    <span class="text-xs font-normal text-muted-foreground">
+                        在读 ·
+                    </span>
+                    {{ enrollments.length }}
+                    <span class="text-xs font-normal text-muted-foreground">
+                        累计
+                    </span>
+                </p>
+            </div>
+        </div>
+
         <div class="grid gap-6 lg:grid-cols-2">
             <Card>
                 <CardHeader>
@@ -240,20 +355,20 @@ const profileRows = computed(() => [
                         <BookOpen class="h-4 w-4" />
                         在读班级
                         <span class="text-sm font-normal text-muted-foreground">
-                            {{ enrollments.length }} 个
+                            {{ activeEnrollments.length }} 个
                         </span>
                     </CardTitle>
                 </CardHeader>
                 <CardContent>
                     <p
-                        v-if="enrollments.length === 0"
+                        v-if="activeEnrollments.length === 0"
                         class="py-6 text-center text-sm text-muted-foreground"
                     >
                         暂无在读班级
                     </p>
                     <div v-else class="space-y-2">
                         <Link
-                            v-for="enrollment in enrollments"
+                            v-for="enrollment in activeEnrollments"
                             :key="enrollment.id"
                             :href="`/admin/classes/${enrollment.course_class_id}`"
                             class="flex items-center justify-between gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50"
@@ -281,6 +396,146 @@ const profileRows = computed(() => [
                 </CardContent>
             </Card>
         </div>
+
+        <!-- 课次流水 -->
+        <Card>
+            <CardHeader>
+                <CardTitle class="flex items-center gap-2 text-base">
+                    <BookOpen class="h-4 w-4" />
+                    课次流水
+                    <span class="text-sm font-normal text-muted-foreground">
+                        近 {{ creditLedgers.length }} 条
+                    </span>
+                </CardTitle>
+            </CardHeader>
+            <CardContent class="p-0">
+                <div
+                    v-if="creditLedgers.length === 0"
+                    class="py-10 text-center text-sm text-muted-foreground"
+                >
+                    暂无课次流水
+                </div>
+                <Table v-else>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>日期</TableHead>
+                            <TableHead>类型</TableHead>
+                            <TableHead>课程 / 班级</TableHead>
+                            <TableHead class="text-right">变动</TableHead>
+                            <TableHead>备注</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        <TableRow
+                            v-for="ledger in creditLedgers"
+                            :key="ledger.id"
+                        >
+                            <TableCell class="tabular-nums">{{
+                                ledger.created_at
+                            }}</TableCell>
+                            <TableCell>{{
+                                ledgerTypeLabels[ledger.type] ?? ledger.type
+                            }}</TableCell>
+                            <TableCell>
+                                {{ ledger.course_name
+                                }}<span
+                                    v-if="ledger.class_name"
+                                    class="text-xs text-muted-foreground"
+                                >
+                                    · {{ ledger.class_name }}</span
+                                >
+                            </TableCell>
+                            <TableCell
+                                class="text-right font-medium tabular-nums"
+                            >
+                                <span
+                                    :class="
+                                        ledger.lessons_delta >= 0
+                                            ? 'text-emerald-600'
+                                            : 'text-red-600'
+                                    "
+                                >
+                                    {{
+                                        ledger.lessons_delta >= 0
+                                            ? `+${ledger.lessons_delta}`
+                                            : ledger.lessons_delta
+                                    }}
+                                </span>
+                            </TableCell>
+                            <TableCell
+                                class="max-w-[240px] truncate text-muted-foreground"
+                            >
+                                {{ ledger.remark || '—' }}
+                            </TableCell>
+                        </TableRow>
+                    </TableBody>
+                </Table>
+            </CardContent>
+        </Card>
+
+        <!-- 报名历史（含退班/结课） -->
+        <Card v-if="pastEnrollments.length > 0">
+            <CardHeader>
+                <CardTitle class="flex items-center gap-2 text-base">
+                    <History class="h-4 w-4" />
+                    历史报名
+                    <span class="text-sm font-normal text-muted-foreground">
+                        {{ pastEnrollments.length }} 条
+                    </span>
+                </CardTitle>
+            </CardHeader>
+            <CardContent class="p-0">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>班级</TableHead>
+                            <TableHead>课程</TableHead>
+                            <TableHead>报名状态</TableHead>
+                            <TableHead>缴费状态</TableHead>
+                            <TableHead>报名日期</TableHead>
+                            <TableHead>退班日期</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        <TableRow
+                            v-for="enrollment in pastEnrollments"
+                            :key="enrollment.id"
+                        >
+                            <TableCell>
+                                <Link
+                                    :href="`/admin/classes/${enrollment.course_class_id}`"
+                                    class="font-medium hover:underline"
+                                >
+                                    {{ enrollment.class_name }}
+                                </Link>
+                            </TableCell>
+                            <TableCell>{{ enrollment.course_name }}</TableCell>
+                            <TableCell>
+                                <span
+                                    class="rounded px-1.5 py-0.5 text-xs"
+                                    :class="
+                                        enrollment.status_value === 'dropped'
+                                            ? 'bg-muted text-muted-foreground'
+                                            : 'bg-blue-100 text-blue-700'
+                                    "
+                                >
+                                    {{ enrollment.status }}
+                                </span>
+                            </TableCell>
+                            <TableCell>{{
+                                enrollment.payment_status
+                            }}</TableCell>
+                            <TableCell class="tabular-nums">{{
+                                enrollment.enrolled_at || '—'
+                            }}</TableCell>
+                            <TableCell class="tabular-nums">{{
+                                enrollment.dropped_at || '—'
+                            }}</TableCell>
+                        </TableRow>
+                    </TableBody>
+                </Table>
+            </CardContent>
+        </Card>
 
         <Card>
             <CardHeader>

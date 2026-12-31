@@ -73,6 +73,10 @@ class CourseClassController extends Controller
                 ->orderBy('name')->get(['id', 'name'])
                 ->map(fn ($t) => ['value' => $t->id, 'label' => $t->name])->values()->all(),
             'classPayments' => $this->paymentQuery->forClass($class),
+            // 课表全量日期（含未来）+ 排除日期 + 备注：详情页日期 chips 区
+            'classDates' => $class->class_dates ?? [],
+            'excludedDates' => $class->excluded_dates ?? [],
+            'remark' => $class->remark,
         ]);
     }
 
