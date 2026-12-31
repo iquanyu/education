@@ -1,6 +1,13 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
-import { MoreHorizontal, Pencil, Plus, Search, Trash2 } from '@lucide/vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import {
+    BookOpen,
+    MoreHorizontal,
+    Pencil,
+    Plus,
+    Search,
+    Trash2,
+} from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import Pagination from '@/components/Pagination.vue';
@@ -321,9 +328,12 @@ watch([search, statusFilter, courseTypeFilter], () => {
                                 :key="course.id"
                             >
                                 <TableCell>
-                                    <div class="font-medium">
+                                    <Link
+                                        :href="`/admin/courses/${course.id}`"
+                                        class="font-medium hover:underline"
+                                    >
                                         {{ course.name }}
-                                    </div>
+                                    </Link>
                                     <div class="text-xs text-muted-foreground">
                                         {{ course.courseTypeLabel }}
                                     </div>
@@ -369,6 +379,19 @@ watch([search, statusFilter, courseTypeFilter], () => {
                                             </Button>
                                         </DropdownMenuTrigger>
                                         <DropdownMenuContent align="end">
+                                            <DropdownMenuItem
+                                                class="cursor-pointer"
+                                                @click="
+                                                    router.get(
+                                                        `/admin/courses/${course.id}`,
+                                                    )
+                                                "
+                                            >
+                                                <BookOpen
+                                                    class="mr-2 h-4 w-4"
+                                                />
+                                                详情
+                                            </DropdownMenuItem>
                                             <DropdownMenuItem
                                                 class="cursor-pointer"
                                                 @click="openEdit(course)"

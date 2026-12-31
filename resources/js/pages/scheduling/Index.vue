@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     CalendarDays,
     Clock,
@@ -341,7 +341,13 @@ watch([search, statusFilter, courseFilter], () => {
                             <TableRow v-for="cls in classes.data" :key="cls.id">
                                 <TableCell>
                                     <div class="font-medium">
-                                        {{ cls.courseName }} · {{ cls.name }}
+                                        <Link
+                                            :href="`/admin/classes/${cls.id}`"
+                                            class="hover:underline"
+                                        >
+                                            {{ cls.courseName }} ·
+                                            {{ cls.name }}
+                                        </Link>
                                     </div>
                                     <div
                                         v-if="cls.classroomName"
@@ -412,7 +418,7 @@ watch([search, statusFilter, courseFilter], () => {
                                                 "
                                             >
                                                 <Users class="mr-2 h-4 w-4" />
-                                                名单
+                                                班级详情
                                             </DropdownMenuItem>
                                             <DropdownMenuItem
                                                 class="cursor-pointer"

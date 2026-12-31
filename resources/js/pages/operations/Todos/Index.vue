@@ -11,7 +11,7 @@ import {
     UserPlus,
 } from '@lucide/vue';
 import type { LucideIcon } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Card, CardContent } from '@/components/ui/card';
 import type { BreadcrumbItem } from '@/types';
 
@@ -109,6 +109,21 @@ const summaryCards = computed(() =>
 );
 
 const total = computed(() => props.summary.total ?? 0);
+
+// 点击分类卡筛选列表；再点一次取消
+const activeFilter = ref<string | null>(null);
+
+const toggleFilter = (type: string) => {
+    const count = props.summary[type] ?? 0;
+    if (count === 0) return;
+    activeFilter.value = activeFilter.value === type ? null : type;
+};
+
+const filteredTodos = computed(() =>
+    activeFilter.value === null
+        ? props.todos
+        : props.todos.filter((todo) => todo.type === activeFilter.value),
+);
 </script>
 
 <template>
@@ -118,25 +133,50 @@ const total = computed(() => props.summary.total ?? 0);
         <div class="flex items-end justify-between">
             <div>
                 <h1 class="text-2xl font-semibold tracking-tight">待办中心</h1>
-                <p class="text-sm text-muted-foreground">
+                <p
+                    class="flex items-center gap-2 text-sm text-muted-foreground"
+                >
                     {{
                         total > 0
                             ? `共 ${total} 项待处理`
                             : '当前没有需要处理的事项'
                     }}
+                    <span
+                        v-if="activeFilter !== null"
+                        class="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
+                    >
+                        筛选：{{ meta(activeFilter).label }}
+                        <button
+                            type="button"
+                            class="text-muted-foreground hover:text-foreground"
+                            aria-label="取消筛选"
+                            @click="activeFilter = null"
+                        >
+                            ×
+                        </button>
+                    </span>
                 </p>
             </div>
         </div>
 
-        <!-- 分类概览 -->
+        <!-- 分类概览：点击筛选待办列表 -->
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <Card
+            <button
                 v-for="card in summaryCards"
                 :key="card.type"
-                class="transition-colors hover:border-foreground/25"
-                :class="card.count === 0 ? 'opacity-60' : ''"
+                type="button"
+                class="rounded-xl border bg-card text-left transition-all"
+                :class="[
+                    activeFilter === card.type
+                        ? 'border-transparent ring-2 ring-ring'
+                        : 'hover:border-foreground/25',
+                    card.count === 0 ? 'opacity-60' : '',
+                ]"
+                :aria-pressed="activeFilter === card.type"
+                :disabled="card.count === 0"
+                @click="toggleFilter(card.type)"
             >
-                <CardContent class="flex items-center gap-3 p-4">
+                <div class="flex items-center gap-3 p-4">
                     <div
                         class="flex size-9 shrink-0 items-center justify-center rounded-lg"
                         :class="[card.soft, card.text]"
@@ -144,22 +184,25 @@ const total = computed(() => props.summary.total ?? 0);
                         <component :is="card.icon" class="size-4.5" />
                     </div>
                     <div class="min-w-0">
-                        <p class="text-xl font-semibold tabular-nums">
+                        <p
+                            class="text-xl font-semibold tabular-nums"
+                            :class="card.count > 0 ? card.text : ''"
+                        >
                             {{ card.count }}
                         </p>
                         <p class="truncate text-xs text-muted-foreground">
                             {{ card.label }}
                         </p>
                     </div>
-                </CardContent>
-            </Card>
+                </div>
+            </button>
         </div>
 
         <!-- 待办列表 -->
         <Card>
             <CardContent class="p-0">
                 <div
-                    v-if="todos.length === 0"
+                    v-if="filteredTodos.length === 0"
                     class="flex flex-col items-center gap-2 py-16 text-muted-foreground"
                 >
                     <div
@@ -171,7 +214,7 @@ const total = computed(() => props.summary.total ?? 0);
                 </div>
                 <div v-else class="divide-y">
                     <Link
-                        v-for="todo in todos"
+                        v-for="todo in filteredTodos"
                         :key="todo.id"
                         :href="todo.href"
                         class="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
