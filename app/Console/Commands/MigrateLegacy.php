@@ -59,10 +59,22 @@ class MigrateLegacy extends Command
 
         if ($this->option('fresh')) {
             $this->warn('清空新库目标表（--fresh 演练模式）');
-            foreach (array_reverse($migration->mappers()) as $mapper) {
-                DB::table($mapper['target'])->truncate();
+            // FK 依赖表须先清（MySQL 1701：被引用表不可先 truncate）；按驱动关外键检查
+            $sqlite = DB::connection()->getDriverName() === 'sqlite';
+            if (! $sqlite) {
+                DB::statement('SET FOREIGN_KEY_CHECKS = 0');
             }
-            DB::table('student_finish_reports')->truncate();
+            try {
+                if ($sqlite) {
+                    DB::statement('PRAGMA foreign_keys = OFF');
+                }
+                foreach (array_reverse($migration->mappers()) as $mapper) {
+                    DB::table($mapper['target'])->truncate();
+                }
+                DB::table('student_finish_reports')->truncate();
+            } finally {
+                DB::statement($sqlite ? 'PRAGMA foreign_keys = ON' : 'SET FOREIGN_KEY_CHECKS = 1');
+            }
         }
 
         $this->info('—— 开始迁移 ——');
