@@ -46,3 +46,6 @@ yarn-error.log
 
 # ZCode 本地会话产物
 .zcode/
+
+# 本地数据导入/维护脚本（不入库）
+*.local.sh

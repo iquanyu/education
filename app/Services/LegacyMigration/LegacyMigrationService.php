@@ -35,11 +35,21 @@ class LegacyMigrationService
                 'source' => 'users',
                 'target' => 'users',
                 'label' => '登录账号',
-                'transform' => fn (array $row): array => $this->pick($row, [
-                    'id', 'name', 'email', 'email_verified_at', 'password', 'remember_token',
-                    'role', 'phone', 'two_factor_secret', 'two_factor_recovery_codes',
-                    'created_at', 'updated_at',
-                ]),
+                // 真实数据有 email 为空的老账号（如仅手机号建的老师）：
+                // 合成 email 兜底（users.email NOT NULL 唯一）；email_verified_at 空
+                // 则回填创建时间——新仓 admin 路由全走 verified 中间件，空值登录即 403。
+                'transform' => fn (array $row): array => [
+                    ...$this->pick($row, [
+                        'id', 'name', 'email', 'email_verified_at', 'password', 'remember_token',
+                        'role', 'phone', 'two_factor_secret', 'two_factor_recovery_codes',
+                        'created_at', 'updated_at',
+                    ]),
+                    'email' => $row['email'] !== null && $row['email'] !== ''
+                        ? $row['email']
+                        : 'user'.$row['id'].'@legacy.local',
+                    'email_verified_at' => $row['email_verified_at']
+                        ?? $row['created_at'] ?? now(),
+                ],
             ],
             [
                 'source' => 'schools',
@@ -152,6 +162,26 @@ class LegacyMigrationService
                 },
             ],
             [
+                'source' => 'student_discounts',
+                'target' => 'student_discounts',
+                'label' => '学员优惠',
+                'transform' => fn (array $row): array => $this->pick($row, [
+                    'id', 'student_id', 'course_class_id', 'discount_type', 'discount_value',
+                    'discount_note', 'start_date', 'end_date', 'is_active',
+                    'created_at', 'updated_at',
+                ]),
+            ],
+            [
+                'source' => 'discount_rules',
+                'target' => 'discount_rules',
+                'label' => '优惠规则',
+                'transform' => fn (array $row): array => $this->pick($row, [
+                    'id', 'name', 'discount_type', 'discount_value', 'tax_base', 'scope',
+                    'scope_id', 'max_usage', 'used_count', 'start_date', 'end_date', 'is_active',
+                    'created_at', 'updated_at',
+                ]),
+            ],
+            [
                 'source' => 'payments',
                 'target' => 'payments',
                 'label' => '缴费单（资金敏感，直拷 + 补 course_id）',
@@ -211,26 +241,6 @@ class LegacyMigrationService
                 'label' => '课次余额（课次敏感，直拷）',
                 'transform' => fn (array $row): array => $this->pick($row, [
                     'id', 'student_id', 'course_id', 'lesson_credit', 'created_at', 'updated_at',
-                ]),
-            ],
-            [
-                'source' => 'student_discounts',
-                'target' => 'student_discounts',
-                'label' => '学员优惠',
-                'transform' => fn (array $row): array => $this->pick($row, [
-                    'id', 'student_id', 'course_class_id', 'discount_type', 'discount_value',
-                    'discount_note', 'start_date', 'end_date', 'is_active',
-                    'created_at', 'updated_at',
-                ]),
-            ],
-            [
-                'source' => 'discount_rules',
-                'target' => 'discount_rules',
-                'label' => '优惠规则',
-                'transform' => fn (array $row): array => $this->pick($row, [
-                    'id', 'name', 'discount_type', 'discount_value', 'tax_base', 'scope',
-                    'scope_id', 'max_usage', 'used_count', 'start_date', 'end_date', 'is_active',
-                    'created_at', 'updated_at',
                 ]),
             ],
             [
@@ -438,7 +448,7 @@ class LegacyMigrationService
                         ])->all(),
                     JSON_UNESCAPED_UNICODE
                 ),
-                'warnings_confirmed' => true,
+                'warnings_confirmed' => json_encode([], JSON_UNESCAPED_UNICODE),
                 'finished_by' => null,
                 'remark' => 'ETL 迁移补写（老仓 students.status=finished）',
                 'created_at' => now(),
@@ -565,6 +575,21 @@ class LegacyMigrationService
                 },
             ));
 
+            // 真实数据的部分行 NULL：NOT NULL 无默认的列按列类型填底值
+            // （如 payments.discount_value 在 discount_type=none 行上是 NULL）
+            $fillers = $this->notNullFillers($mapper['target'], $columns);
+            if ($fillers !== []) {
+                $payload = array_map(function (array $row) use ($fillers): array {
+                    foreach ($fillers as $column => $value) {
+                        if ($row[$column] === null) {
+                            $row[$column] = $value;
+                        }
+                    }
+
+                    return $row;
+                }, $payload);
+            }
+
             $payload = array_map(fn (array $row): array => collect($row)->only($columns)->all(), $payload);
 
             foreach (array_chunk($payload, 200) as $chunk) {
@@ -595,6 +620,53 @@ class LegacyMigrationService
     /**
      * 目标列是否可空（NULL 可落库）——不可空且全 NULL 的列交库默认前先要知道这个。
      */
+    /**
+     * 目标表中 NOT NULL 且无默认值的列 → 按类型取底值（数字 0 / 字符串 ''）。
+     * 只对出现在迁移列集里的列生效；有默认值的列交库默认处理不在此列。
+     *
+     * @param  list<string>  $columns
+     * @return array<string, int|string>
+     */
+    protected function notNullFillers(string $table, array $columns): array
+    {
+        $fillers = [];
+
+        foreach (Schema::getColumns($table) as $definition) {
+            $name = (string) $definition['name'];
+
+            if (! in_array($name, $columns, true)) {
+                continue;
+            }
+
+            if ($definition['nullable']) {
+                continue;
+            }
+
+            // 有默认值用默认；无默认按类型取底值（部分行 NULL 时
+            // 批插带列名无法落库默认——MySQL 显式 NULL 即违约）
+            $default = $definition['default'];
+            if ($default !== null && $default !== '') {
+                $fillers[$name] = $default;
+
+                continue;
+            }
+
+            $type = strtolower((string) $definition['type']);
+
+            if (str_contains($type, 'int') || str_contains($type, 'decimal')
+                || str_contains($type, 'numeric') || str_contains($type, 'float')
+                || str_contains($type, 'double')) {
+                $fillers[$name] = 0;
+            } elseif (str_contains($type, 'char') || str_contains($type, 'text')
+                || str_contains($type, 'enum')) {
+                $fillers[$name] = '';
+            }
+            // 时间/其它类型不填——交上游 transform 或让它报错暴露
+        }
+
+        return $fillers;
+    }
+
     protected function targetColumnNullable(string $table, string $column): bool
     {
         static $cache = [];
