@@ -178,6 +178,26 @@ const scheduleStats = computed(() => {
     };
 });
 
+/** 课次进度百分比与颜色（进行中主色 / 临近结课琥珀 / 已结课灰） */
+const lessonProgressPercent = computed(() =>
+    props.courseClass.lessonsCount > 0
+        ? Math.min(
+              100,
+              Math.round(
+                  (scheduleStats.value.past / props.courseClass.lessonsCount) *
+                      100,
+              ),
+          )
+        : 0,
+);
+
+const lessonProgressColor = computed(() => {
+    if (props.courseClass.status === 'finished') {
+        return 'bg-muted-foreground/50';
+    }
+    return lessonProgressPercent.value >= 90 ? 'bg-amber-500' : 'bg-primary';
+});
+
 /** 报名进度条宽度（maxStudents=0 视为不限，不显示条） */
 const enrollmentPercentage = computed(() =>
     props.courseClass.maxStudents > 0
@@ -670,23 +690,32 @@ const submitSubstitution = () => {
                     </div>
                 </div>
 
-                <!-- 报名进度条 -->
+                <!-- 课次进度：已上课次 / 总课次（临近结课琥珀提示） -->
                 <div
-                    v-if="enrollmentPercentage !== null"
+                    v-if="courseClass.lessonsCount > 0"
                     class="flex items-center gap-3"
                 >
+                    <span class="shrink-0 text-xs text-muted-foreground">
+                        课次进度
+                    </span>
                     <div
                         class="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
                     >
                         <div
-                            class="h-full rounded-full bg-primary transition-all"
+                            class="h-full rounded-full transition-all"
+                            :class="lessonProgressColor"
                             :style="{
-                                width: `${enrollmentPercentage}%`,
+                                width: `${lessonProgressPercent}%`,
                             }"
                         />
                     </div>
-                    <span class="text-xs text-muted-foreground tabular-nums">
-                        {{ enrollmentPercentage }}%
+                    <span
+                        class="shrink-0 text-xs text-muted-foreground tabular-nums"
+                    >
+                        已上 {{ scheduleStats.past }}/{{
+                            courseClass.lessonsCount
+                        }}
+                        · {{ lessonProgressPercent }}%
                     </span>
                 </div>
             </CardContent>

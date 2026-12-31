@@ -118,13 +118,16 @@ const fallbackMeta: TypeMeta = {
 
 const meta = (type: string): TypeMeta => typeMeta[type] ?? fallbackMeta;
 
-const summaryCards = computed(() =>
-    Object.keys(typeMeta).map((type) => ({
-        type,
-        count: props.summary[type] ?? 0,
-        ...typeMeta[type]!,
-    })),
-);
+const cardOf = (type: string) => ({
+    type,
+    count: props.summary[type] ?? 0,
+    ...typeMeta[type]!,
+});
+
+// 主行·活跃催办：漏点名 / 待缴费 / 即将结课（生产数据高频，有人在等/日期驱动）
+const primaryCards = ['attendance', 'payment', 'expiring'].map(cardOf);
+// 次行·低频安排：试听待确认 / 补课 / 待录成绩（生产数据恒 0 或周期性，机制保留但降位）
+const secondaryCards = ['trial', 'makeup', 'exam'].map(cardOf);
 
 const total = computed(() => props.summary.total ?? 0);
 
@@ -200,10 +203,10 @@ const groupedTodos = computed(() => {
             </div>
         </div>
 
-        <!-- 分类概览：点击筛选待办列表 -->
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <!-- 主行·催办类：点击筛选待办列表 -->
+        <div class="grid grid-cols-3 gap-3">
             <button
-                v-for="card in summaryCards"
+                v-for="card in primaryCards"
                 :key="card.type"
                 type="button"
                 class="group rounded-xl border bg-card p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
@@ -237,6 +240,45 @@ const groupedTodos = computed(() => {
                     {{ card.count }}
                 </p>
                 <p class="mt-1.5 truncate text-xs text-muted-foreground">
+                    {{ card.label }}
+                </p>
+            </button>
+        </div>
+
+        <!-- 次行·安排类：hairline 细条（与仪表盘次要指标条同款） -->
+        <div
+            class="grid grid-cols-1 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-3"
+        >
+            <button
+                v-for="card in secondaryCards"
+                :key="card.type"
+                type="button"
+                class="flex items-center gap-3 bg-card px-4 py-3 text-left transition-colors hover:bg-muted/50"
+                :class="[
+                    activeFilter === card.type
+                        ? `${card.selBg} ring-2 ring-inset ${card.ring}`
+                        : '',
+                    card.count === 0 ? 'pointer-events-none opacity-45' : '',
+                ]"
+                :aria-pressed="activeFilter === card.type"
+                :disabled="card.count === 0"
+                @click="toggleFilter(card.type)"
+            >
+                <span
+                    class="flex size-8 shrink-0 items-center justify-center rounded-lg"
+                    :class="[card.soft, card.text]"
+                >
+                    <component :is="card.icon" class="size-4" />
+                </span>
+                <p
+                    class="text-lg leading-none font-semibold tabular-nums"
+                    :class="
+                        card.count > 0 ? card.text : 'text-muted-foreground'
+                    "
+                >
+                    {{ card.count }}
+                </p>
+                <p class="truncate text-xs text-muted-foreground">
                     {{ card.label }}
                 </p>
             </button>
