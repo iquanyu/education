@@ -1,15 +1,10 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import {
-    AlertTriangle,
-    ArrowLeft,
-    Ban,
-    CheckCircle2,
-    ShieldAlert,
-} from '@lucide/vue';
+import { AlertTriangle, ArrowLeft, Ban, ShieldAlert } from '@lucide/vue';
+import { ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
+import SlideToConfirm from '@/components/SlideToConfirm.vue';
 import type { BreadcrumbItem } from '@/types';
 
 interface PreflightItem {
@@ -54,9 +49,23 @@ const form = useForm({
     confirm: false,
 });
 
+const slide = ref<InstanceType<typeof SlideToConfirm> | null>(null);
+
 const submit = () => {
+    form.confirm = true;
     form.post(`/admin/classes/${props.classInfo.id}/finish`);
 };
+
+// 提交结束仍留在本页（校验失败回跳）时复位滑动条
+watch(
+    () => form.processing,
+    (processing) => {
+        if (!processing && form.confirm) {
+            form.confirm = false;
+            slide.value?.reset();
+        }
+    },
+);
 </script>
 
 <template>
@@ -171,31 +180,20 @@ const submit = () => {
                     （可转入下期班/退现金/对账作废）；本班课表截断保留已点名日期、开放停课区间关闭；
                     班级转「已结课」后考勤/补课/报名/编辑均只读。该操作不可逆。
                 </p>
-                <label class="flex items-center gap-2 text-sm">
-                    <Checkbox
-                        :model-value="form.confirm"
-                        name="confirm"
-                        @update:model-value="form.confirm = $event === true"
-                    />
-                    我已确认考勤、补课、月缴均已处理完毕，理解班级结课不可逆
-                </label>
-                <Button
-                    :disabled="
-                        preflight.blocked || form.processing || !form.confirm
-                    "
-                    @click="submit"
+                <p
+                    v-if="preflight.blocked"
+                    class="flex items-center gap-2 text-sm text-destructive"
                 >
-                    <CheckCircle2
-                        v-if="!preflight.blocked"
-                        class="mr-2 h-4 w-4"
-                    />
-                    <Ban v-else class="mr-2 h-4 w-4" />
-                    {{
-                        preflight.blocked
-                            ? '存在阻断项，不可结课'
-                            : '确认执行班级结课'
-                    }}
-                </Button>
+                    <Ban class="h-4 w-4" />
+                    存在阻断项，不可结课
+                </p>
+                <SlideToConfirm
+                    v-else
+                    ref="slide"
+                    label="滑动确认班级结课"
+                    :loading="form.processing"
+                    @confirm="submit"
+                />
             </CardContent>
         </Card>
     </div>

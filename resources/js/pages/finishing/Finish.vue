@@ -1,15 +1,10 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import {
-    AlertTriangle,
-    ArrowLeft,
-    Ban,
-    CheckCircle2,
-    ShieldAlert,
-} from '@lucide/vue';
+import { AlertTriangle, ArrowLeft, Ban, ShieldAlert } from '@lucide/vue';
+import { ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
+import SlideToConfirm from '@/components/SlideToConfirm.vue';
 import {
     Table,
     TableBody,
@@ -95,9 +90,23 @@ const form = useForm({
     confirm: false,
 });
 
+const slide = ref<InstanceType<typeof SlideToConfirm> | null>(null);
+
 const submit = () => {
+    form.confirm = true;
     form.post(`/admin/courses/${props.course.id}/finish`);
 };
+
+// 提交结束仍留在本页（校验失败回跳）时复位滑动条
+watch(
+    () => form.processing,
+    (processing) => {
+        if (!processing && form.confirm) {
+            form.confirm = false;
+            slide.value?.reset();
+        }
+    },
+);
 </script>
 
 <template>
@@ -284,31 +293,20 @@ const submit = () => {
                     结课后课程转为「已结课」、班级课表截断保留已点名日期、剩余课时进入结课余额待处置（转入/退费）。
                     该操作不可逆，请确认以上预览与提示。
                 </p>
-                <label class="flex items-center gap-2 text-sm">
-                    <Checkbox
-                        :model-value="form.confirm"
-                        name="confirm"
-                        @update:model-value="form.confirm = $event === true"
-                    />
-                    我已确认考勤、补课、月缴均已处理完毕，理解结课不可逆
-                </label>
-                <Button
-                    :disabled="
-                        preflight.blocked || form.processing || !form.confirm
-                    "
-                    @click="submit"
+                <p
+                    v-if="preflight.blocked"
+                    class="flex items-center gap-2 text-sm text-destructive"
                 >
-                    <CheckCircle2
-                        v-if="!preflight.blocked"
-                        class="mr-2 h-4 w-4"
-                    />
-                    <Ban v-else class="mr-2 h-4 w-4" />
-                    {{
-                        preflight.blocked
-                            ? '存在阻断项，不可结课'
-                            : '确认执行结课'
-                    }}
-                </Button>
+                    <Ban class="h-4 w-4" />
+                    存在阻断项，不可结课
+                </p>
+                <SlideToConfirm
+                    v-else
+                    ref="slide"
+                    label="滑动确认结课"
+                    :loading="form.processing"
+                    @confirm="submit"
+                />
             </CardContent>
         </Card>
     </div>

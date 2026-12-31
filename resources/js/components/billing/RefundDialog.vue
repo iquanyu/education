@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import SlideToConfirm from '@/components/SlideToConfirm.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -9,7 +10,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -35,7 +35,8 @@ const emit = defineEmits<{
 
 const remark = ref('');
 const removeFromClass = ref(false);
-const confirmed = ref(false);
+
+const slide = ref<InstanceType<typeof SlideToConfirm> | null>(null);
 
 watch(
     () => props.open,
@@ -43,7 +44,7 @@ watch(
         if (open) {
             remark.value = '';
             removeFromClass.value = false;
-            confirmed.value = false;
+            slide.value?.reset();
         }
     },
 );
@@ -111,35 +112,31 @@ watch(
                     同时移出班级（退班留痕）
                 </label>
 
-                <label
-                    class="flex cursor-pointer items-center gap-2 text-sm select-none"
+                <p
+                    v-if="payment.refundAmount <= 0"
+                    class="text-sm text-destructive"
                 >
-                    <Checkbox
-                        :model-value="confirmed"
-                        @update:model-value="
-                            (value: boolean | 'indeterminate') =>
-                                (confirmed = value === true)
-                        "
-                    />
-                    已与家长确认退费金额
-                </label>
-            </div>
-
-            <DialogFooter>
-                <Button variant="outline" @click="emit('update:open', false)">
-                    取消
-                </Button>
-                <Button
-                    variant="destructive"
-                    :disabled="!confirmed || payment.refundAmount <= 0"
-                    @click="
+                    无可退金额
+                </p>
+                <SlideToConfirm
+                    v-else
+                    ref="slide"
+                    label="滑动确认退费"
+                    busy-text="退费处理中…"
+                    done-text="已退费"
+                    destructive
+                    @confirm="
                         emit('submit', {
                             remark,
                             removeFromClass,
                         })
                     "
-                >
-                    确认退费
+                />
+            </div>
+
+            <DialogFooter>
+                <Button variant="outline" @click="emit('update:open', false)">
+                    取消
                 </Button>
             </DialogFooter>
         </DialogContent>

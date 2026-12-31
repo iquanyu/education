@@ -1,15 +1,10 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import {
-    AlertTriangle,
-    ArrowLeft,
-    Ban,
-    CheckCircle2,
-    ShieldAlert,
-} from '@lucide/vue';
+import { AlertTriangle, ArrowLeft, Ban, ShieldAlert } from '@lucide/vue';
+import { ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
+import SlideToConfirm from '@/components/SlideToConfirm.vue';
 import { Input } from '@/components/ui/input';
 import type { BreadcrumbItem } from '@/types';
 
@@ -58,9 +53,23 @@ const form = useForm({
     remark: '',
 });
 
+const slide = ref<InstanceType<typeof SlideToConfirm> | null>(null);
+
 const submit = () => {
+    form.confirm = true;
     form.post(`/admin/students/${props.student.id}/finish`);
 };
+
+// 提交结束仍留在本页（校验失败回跳）时复位滑动条
+watch(
+    () => form.processing,
+    (processing) => {
+        if (!processing && form.confirm) {
+            form.confirm = false;
+            slide.value?.reset();
+        }
+    },
+);
 </script>
 
 <template>
@@ -165,38 +174,28 @@ const submit = () => {
                     剩余课次保留在课次账，不生成结课余额台账（对应课程结课时再补录）。
                     结课后该学员推导为「离校」，重新报名即自动复课。
                 </p>
-                <label class="flex items-center gap-2 text-sm">
-                    <Checkbox
-                        :model-value="form.confirm"
-                        name="confirm"
-                        @update:model-value="form.confirm = $event === true"
-                    />
-                    我已确认欠款与待补课均已处理完毕，理解结课不可逆
-                </label>
-                <div class="max-w-72">
-                    <Input
-                        v-model="form.remark"
-                        placeholder="结课备注（选填）"
-                    />
-                </div>
-                <Button
-                    :disabled="
-                        preflight.blocked || form.processing || !form.confirm
-                    "
-                    variant="destructive"
-                    @click="submit"
+                <p
+                    v-if="preflight.blocked"
+                    class="flex items-center gap-2 text-sm text-destructive"
                 >
-                    <CheckCircle2
-                        v-if="!preflight.blocked"
-                        class="mr-2 h-4 w-4"
+                    <Ban class="h-4 w-4" />
+                    存在阻断项，不可结课
+                </p>
+                <template v-else>
+                    <div class="max-w-72">
+                        <Input
+                            v-model="form.remark"
+                            placeholder="结课备注（选填）"
+                        />
+                    </div>
+                    <SlideToConfirm
+                        ref="slide"
+                        label="滑动确认学员结课"
+                        :loading="form.processing"
+                        destructive
+                        @confirm="submit"
                     />
-                    <Ban v-else class="mr-2 h-4 w-4" />
-                    {{
-                        preflight.blocked
-                            ? '存在阻断项，不可结课'
-                            : '确认执行学员结课'
-                    }}
-                </Button>
+                </template>
             </CardContent>
         </Card>
     </div>
