@@ -24,6 +24,13 @@ class HandleInertiaRequests extends Middleware
      */
     public function version(Request $request): ?string
     {
+        // vite dev（hot 文件存在）时版本钉死：parent::version() 走 build/manifest.json
+        // 哈希，开发期间跑 npm run build 会重写 manifest 使已打开页面的 Inertia
+        // 版本漂移——每次客户端导航 409、URL 变了内容冻结在旧页。生产无 hot 文件不受影响。
+        if (file_exists(public_path('hot'))) {
+            return 'hot';
+        }
+
         return parent::version($request);
     }
 

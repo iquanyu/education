@@ -20,6 +20,8 @@ import {
     Tooltip,
 } from 'chart.js';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import SpendingRing from '@/components/SpendingRing.vue';
+import StatCard from '@/components/StatCard.vue';
 import { dashboard } from '@/routes';
 import type { BreadcrumbItem } from '@/types';
 
@@ -153,6 +155,40 @@ const studentChart = computed(() => ({
 
 const formatMoney = (value: number): string =>
     `¥${value.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+/** 本月较上月变化百分比（趋势末位为当月）；数据不足两期返回 undefined */
+const monthDelta = (
+    data: number[],
+): { value: number; label: string } | undefined => {
+    if (data.length < 2) {
+        return undefined;
+    }
+
+    const last = data[data.length - 1] ?? 0;
+    const previous = data[data.length - 2] ?? 0;
+
+    if (previous === 0) {
+        return last === 0 ? undefined : { value: 100, label: '较上月' };
+    }
+
+    return {
+        value: Math.round(((last - previous) / previous) * 100),
+        label: '较上月',
+    };
+};
+
+const attendanceCategories = computed(() => [
+    {
+        name: '出勤',
+        amount: data.value.attendanceStats.present,
+        color: 'stroke-chart-2',
+    },
+    {
+        name: '请假',
+        amount: data.value.attendanceStats.leave,
+        color: 'stroke-chart-4',
+    },
+]);
 </script>
 
 <template>
@@ -166,105 +202,53 @@ const formatMoney = (value: number): string =>
 
         <!-- 统计卡片 -->
         <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <Card>
-                <CardContent class="p-4">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-sm text-muted-foreground">
-                                在读学员
-                            </p>
-                            <p class="text-2xl font-semibold tabular-nums">
-                                {{ data.stats.active }}
-                                <span
-                                    class="text-sm font-normal text-muted-foreground"
-                                >
-                                    / 共 {{ data.stats.total }}
-                                </span>
-                            </p>
-                        </div>
-                        <Users class="h-8 w-8 text-blue-500/60" />
-                    </div>
-                </CardContent>
-            </Card>
-            <Card>
-                <CardContent class="p-4">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-sm text-muted-foreground">
-                                今日班级
-                            </p>
-                            <p class="text-2xl font-semibold tabular-nums">
-                                {{ data.businessStats.todayClasses }}
-                            </p>
-                        </div>
-                        <CalendarCheck class="h-8 w-8 text-violet-500/60" />
-                    </div>
-                </CardContent>
-            </Card>
-            <Card>
-                <CardContent class="p-4">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-sm text-muted-foreground">
-                                本月新增学员
-                            </p>
-                            <p class="text-2xl font-semibold tabular-nums">
-                                {{ data.businessStats.monthNewStudents }}
-                            </p>
-                        </div>
-                        <UserPlus class="h-8 w-8 text-emerald-500/60" />
-                    </div>
-                </CardContent>
-            </Card>
-            <Card>
-                <CardContent class="p-4">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-sm text-muted-foreground">
-                                欠费学员
-                            </p>
-                            <p
-                                class="text-2xl font-semibold text-red-600 tabular-nums"
-                            >
-                                {{ data.businessStats.overduePayments }}
-                            </p>
-                        </div>
-                        <AlertTriangle class="h-8 w-8 text-red-500/60" />
-                    </div>
-                </CardContent>
-            </Card>
+            <StatCard
+                label="在读学员"
+                :value="data.stats.active"
+                :suffix="`/ 共 ${data.stats.total}`"
+                :trend="data.trends.students.data"
+                :icon="Users"
+            />
+            <StatCard
+                label="今日班级"
+                :value="data.businessStats.todayClasses"
+                :icon="CalendarCheck"
+            />
+            <StatCard
+                label="本月新增学员"
+                :value="data.businessStats.monthNewStudents"
+                :delta="monthDelta(data.trends.students.data)"
+                :icon="UserPlus"
+            />
+            <StatCard
+                label="欠费学员"
+                :value="data.businessStats.overduePayments"
+                tone="negative"
+                :icon="AlertTriangle"
+            />
         </div>
 
         <!-- 财务卡片（admin/staff） -->
         <div v-if="data.canViewFinance" class="grid gap-4 md:grid-cols-3">
-            <Card>
-                <CardContent class="p-4">
-                    <p class="text-sm text-muted-foreground">本月收入</p>
-                    <p class="text-2xl font-semibold tabular-nums">
-                        {{ formatMoney(data.businessStats.monthIncome) }}
-                    </p>
-                </CardContent>
-            </Card>
-            <Card>
-                <CardContent class="p-4">
-                    <p class="text-sm text-muted-foreground">本月退费</p>
-                    <p
-                        class="text-2xl font-semibold text-amber-600 tabular-nums"
-                    >
-                        -{{ formatMoney(data.businessStats.monthRefund) }}
-                    </p>
-                </CardContent>
-            </Card>
-            <Card>
-                <CardContent class="p-4">
-                    <p class="text-sm text-muted-foreground">本月净收</p>
-                    <p
-                        class="text-2xl font-semibold text-emerald-600 tabular-nums"
-                    >
-                        {{ formatMoney(data.businessStats.monthNetIncome) }}
-                    </p>
-                </CardContent>
-            </Card>
+            <StatCard
+                label="本月收入"
+                :value="formatMoney(data.businessStats.monthIncome)"
+                :delta="monthDelta(data.trends.income.data)"
+                :trend="data.trends.income.data"
+            />
+            <StatCard
+                label="本月退费"
+                :value="`-${formatMoney(data.businessStats.monthRefund)}`"
+                tone="warning"
+                :trend="data.trends.income.data"
+            />
+            <StatCard
+                label="本月净收"
+                :value="formatMoney(data.businessStats.monthNetIncome)"
+                tone="positive"
+                :delta="monthDelta(data.trends.income.data)"
+                :trend="data.trends.income.data"
+            />
         </div>
 
         <div class="grid gap-4 lg:grid-cols-2">
@@ -422,43 +406,15 @@ const formatMoney = (value: number): string =>
                     </div>
                 </CardContent>
             </Card>
-            <Card>
-                <CardHeader>
-                    <CardTitle class="text-base">本月考勤</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <div class="grid grid-cols-4 gap-2 text-center">
-                        <div>
-                            <p class="text-2xl font-semibold tabular-nums">
-                                {{ data.attendanceStats.total }}
-                            </p>
-                            <p class="text-xs text-muted-foreground">总课次</p>
-                        </div>
-                        <div>
-                            <p
-                                class="text-2xl font-semibold text-emerald-600 tabular-nums"
-                            >
-                                {{ data.attendanceStats.present }}
-                            </p>
-                            <p class="text-xs text-muted-foreground">出勤</p>
-                        </div>
-                        <div>
-                            <p
-                                class="text-2xl font-semibold text-amber-600 tabular-nums"
-                            >
-                                {{ data.attendanceStats.leave }}
-                            </p>
-                            <p class="text-xs text-muted-foreground">请假</p>
-                        </div>
-                        <div>
-                            <p class="text-2xl font-semibold tabular-nums">
-                                {{ data.attendanceStats.presentRate }}%
-                            </p>
-                            <p class="text-xs text-muted-foreground">出勤率</p>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
+            <SpendingRing
+                title="本月考勤"
+                :categories="attendanceCategories"
+                :center="{
+                    label: '出勤率',
+                    value: `${data.attendanceStats.presentRate}%`,
+                    caption: `共 ${data.attendanceStats.total} 课次`,
+                }"
+            />
         </div>
     </div>
 </template>
