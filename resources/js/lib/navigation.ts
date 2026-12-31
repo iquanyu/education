@@ -14,6 +14,7 @@ import {
     MapPin,
     ScrollText,
     Settings,
+    Tags,
     Trash2,
     TrendingUp,
     UserCheck,
@@ -81,6 +82,11 @@ export const navigationGroups = (canManageOperations: boolean): NavGroup[] => [
                   collapsible: true,
                   icon: Building2,
                   items: [
+                      {
+                          title: '学员标签',
+                          href: '/admin/student-tags',
+                          icon: Tags,
+                      },
                       {
                           title: '学校管理',
                           href: '/admin/schools',

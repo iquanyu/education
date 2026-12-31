@@ -11,6 +11,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -87,6 +88,21 @@ class Student extends Model
     public function referredBy(): BelongsTo
     {
         return $this->belongsTo(self::class, 'referred_by_student_id');
+    }
+
+    /**
+     * 自定义标签（VIP/重点/潜力股等运营分组，门店手工打）。
+     *
+     * @return BelongsToMany<StudentCustomTag, $this>
+     */
+    public function customTags(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            StudentCustomTag::class,
+            'student_student_tag',
+            'student_id',
+            'student_tag_id',
+        );
     }
 
     public function getAgeAttribute(): ?int

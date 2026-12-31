@@ -84,6 +84,7 @@ interface Student {
     tag: string;
     tagLabel: string;
     lessonBalance: number;
+    customTags?: { id: number; name: string }[];
 }
 
 interface Paginated<T> {
@@ -98,6 +99,7 @@ interface Paginated<T> {
 
 const props = defineProps<{
     students: Paginated<Student>;
+    allTags: { value: number; label: string }[];
     schools: { value: number; label: string }[];
     filters: {
         search?: string;
@@ -178,6 +180,7 @@ const form = useForm({
     parent_relation: 'mother',
     source: 'other',
     remark: '',
+    tag_ids: [] as number[],
 });
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -235,7 +238,14 @@ const openEdit = (student: Student) => {
     form.parent_relation = 'mother';
     form.source = student.source;
     form.remark = '';
+    form.tag_ids = (student.customTags ?? []).map((t) => t.id);
     showDialog.value = true;
+};
+
+const toggleTag = (id: number) => {
+    form.tag_ids = form.tag_ids.includes(id)
+        ? form.tag_ids.filter((t) => t !== id)
+        : [...form.tag_ids, id];
 };
 
 const submit = () => {
@@ -549,6 +559,18 @@ const confirmDelete = () => {
                                     >
                                         {{ student.tagLabel }}
                                     </span>
+                                    <div
+                                        v-if="student.customTags?.length"
+                                        class="mt-1 flex flex-wrap gap-1"
+                                    >
+                                        <span
+                                            v-for="ctag in student.customTags"
+                                            :key="ctag.id"
+                                            class="rounded-full bg-primary/10 px-1.5 py-0.5 text-xs text-primary"
+                                        >
+                                            {{ ctag.name }}
+                                        </span>
+                                    </div>
                                 </TableCell>
                                 <TableCell>
                                     <div>
@@ -753,6 +775,25 @@ const confirmDelete = () => {
                     />
                 </Field>
             </div>
+            <Field v-if="props.allTags.length > 0">
+                <FieldLabel>学员标签</FieldLabel>
+                <div class="flex flex-wrap gap-2">
+                    <Button
+                        v-for="tag in props.allTags"
+                        :key="tag.value"
+                        type="button"
+                        size="sm"
+                        :variant="
+                            form.tag_ids.includes(tag.value)
+                                ? 'default'
+                                : 'outline'
+                        "
+                        @click="toggleTag(tag.value)"
+                    >
+                        {{ tag.label }}
+                    </Button>
+                </div>
+            </Field>
             <div class="grid grid-cols-2 gap-4">
                 <Field>
                     <FieldLabel for="parent_name">家长姓名</FieldLabel>

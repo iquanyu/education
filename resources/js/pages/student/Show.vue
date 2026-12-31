@@ -105,6 +105,7 @@ const props = defineProps<{
         class_name: string | null;
     }[];
     examResults: ExamResultRow[];
+    customTags?: { id: number; name: string }[];
     referrals?: {
         referred_by: { id: number; name: string } | null;
         referred: { id: number; name: string }[];
@@ -303,6 +304,13 @@ const profileRows = computed(() => [
                     </h1>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5">
                         <Badge variant="secondary">{{ student.tag }}</Badge>
+                        <Badge
+                            v-for="ctag in customTags ?? []"
+                            :key="ctag.id"
+                            class="bg-primary/10 text-primary hover:bg-primary/10"
+                        >
+                            {{ ctag.name }}
+                        </Badge>
                         <span
                             v-if="student.grade"
                             class="text-sm text-muted-foreground"

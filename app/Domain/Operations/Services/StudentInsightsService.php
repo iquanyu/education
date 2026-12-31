@@ -2,8 +2,8 @@
 
 namespace App\Domain\Operations\Services;
 
-use App\Domain\Enrollment\Data\PaymentStatus;
 use App\Domain\Directory\Models\School;
+use App\Domain\Enrollment\Data\PaymentStatus;
 use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Student\Data\SchoolStage;
 use App\Domain\Student\Data\StudentSource;

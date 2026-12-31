@@ -20,7 +20,15 @@ class StudentService
     public function create(array $data): Student
     {
         return DB::transaction(function () use ($data): Student {
+            /** @var list<int> $tagIds */
+            $tagIds = array_values(array_map('intval', array_filter((array) ($data['tag_ids'] ?? []))));
+            unset($data['tag_ids']);
+
             $student = Student::create($data);
+
+            if ($tagIds !== []) {
+                app(StudentCustomTagService::class)->syncForStudent($student, $tagIds);
+            }
 
             OperationLogService::logCreate(
                 OperationLog::MODULE_STUDENT,
@@ -38,6 +46,13 @@ class StudentService
     public function update(Student $student, array $data): Student
     {
         DB::transaction(function () use ($student, $data): void {
+            if (array_key_exists('tag_ids', $data)) {
+                /** @var list<int> $tagIds */
+                $tagIds = array_values(array_map('intval', array_filter((array) $data['tag_ids'])));
+                unset($data['tag_ids']);
+                app(StudentCustomTagService::class)->syncForStudent($student, $tagIds);
+            }
+
             $old = $student->toArray();
             $student->update($data);
 
@@ -96,6 +111,8 @@ class StudentService
             'source' => ['required', 'in:referral,promotion,online,other'],
             'referred_by_student_id' => ['nullable', 'integer', 'exists:students,id'],
             'remark' => ['nullable', 'string'],
+            'tag_ids' => ['nullable', 'array'],
+            'tag_ids.*' => ['integer', 'exists:student_tags,id'],
         ];
     }
 }

@@ -114,7 +114,21 @@ class StudentListDto
         public string $tag,
         public string $tagLabel,
         public int $lessonBalance,
+        /** @var list<array{id: int, name: string}> */
+        public array $customTags = [],
     ) {}
+
+    /**
+     * 列表行附自定义标签（控制器批量注入）。
+     *
+     * @param  list<array{id: int, name: string}>  $tags
+     */
+    public function withCustomTags(array $tags): self
+    {
+        $this->customTags = $tags;
+
+        return $this;
+    }
 
     public static function from(Student $student, ?StudentTag $tag): self
     {

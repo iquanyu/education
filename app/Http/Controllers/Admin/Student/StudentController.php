@@ -12,10 +12,12 @@ use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Examination\Data\ExamType;
 use App\Domain\Examination\Models\ExamResult;
 use App\Domain\Student\Models\Student;
+use App\Domain\Student\Models\StudentCustomTag;
 use App\Domain\Student\Query\StudentDetailDto;
 use App\Domain\Student\Query\StudentListDto;
 use App\Domain\Student\Query\StudentQuery;
 use App\Domain\Student\Query\StudentTagResolver;
+use App\Domain\Student\Services\StudentCustomTagService;
 use App\Domain\Student\Services\StudentService;
 use App\Http\Controllers\Controller;
 use Carbon\Carbon;
@@ -35,6 +37,7 @@ class StudentController extends Controller
         protected StudentService $service,
         protected DtoRedactor $redactor,
         protected StudentTagResolver $tags,
+        protected StudentCustomTagService $customTags,
     ) {}
 
     public function index(Request $request): Response
@@ -52,8 +55,18 @@ class StudentController extends Controller
         );
         $paginator->setCollection($dtos);
 
+        // 自定义标签（表单可选 + 列表行展示，批量取名避免 N+1）
+        /** @var list<int> $studentIds */
+        $studentIds = collect($paginator->items())->map(fn ($dto): int => (int) $dto->id)->values()->all();
+        $tagMap = $this->customTags->namesForStudents($studentIds);
+
         return Inertia::render('student/Index', [
-            'students' => $paginator,
+            'students' => $paginator->through(
+                fn (StudentListDto $dto): StudentListDto => $dto->withCustomTags($tagMap[(int) $dto->id] ?? []),
+            ),
+            'allTags' => StudentCustomTag::query()->orderBy('id')->get(['id', 'name'])
+                ->map(fn (StudentCustomTag $tag): array => ['value' => (int) $tag->id, 'label' => $tag->name])
+                ->values()->all(),
             'filters' => $request->only(['search', 'school_id', 'grade', 'community_id', 'source', 'tag']),
             'schools' => School::query()->orderBy('name')->get(['id', 'name'])
                 ->map(fn (School $school): array => ['value' => $school->id, 'label' => $school->name])
@@ -158,6 +171,10 @@ class StudentController extends Controller
                 'class_name' => $row->class_name,
             ], $ledgers),
             'examResults' => $this->examResultRows($student),
+            'customTags' => $student->customTags()->orderBy('id')->get()->map(fn ($tag): array => [
+                'id' => (int) $tag->id,
+                'name' => $tag->name,
+            ])->values()->all(),
             // 转介绍关系：由谁介绍（referral 链上游）+ 介绍了谁（下游）
             'referrals' => [
                 'referred_by' => $student->referred_by_student_id !== null
