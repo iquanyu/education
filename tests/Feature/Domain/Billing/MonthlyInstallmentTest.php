@@ -11,6 +11,8 @@ use App\Domain\Billing\Models\PaymentInstallment;
 use App\Domain\Billing\Services\CreditLedgerService;
 use App\Domain\Billing\Services\Installments\InstallmentService;
 use App\Domain\Catalog\Models\Course;
+use App\Domain\Enrollment\Data\PaymentStatus as EnrollmentPaymentStatus;
+use App\Domain\Enrollment\Models\Enrollment;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
 use App\Models\User;
@@ -181,6 +183,29 @@ test('ops can open four-month plan without crediting lessons', function () {
         'student_id' => $student->id,
         'course_class_id' => $class->id,
     ])->value('payment_status'))->toBe('paid');
+});
+
+test('月缴生点名负余额不把报名改成 overdue（逾期只看月缴行）', function () {
+    $this->travelTo('2026-04-15');
+
+    ['student' => $student, 'course' => $course, 'class' => $class] = monthlyPlanSetup([
+        '2026-03-07', '2026-03-14', '2026-03-21',
+        '2026-04-04', '2026-05-02', '2026-06-06',
+    ]);
+
+    app(InstallmentService::class)->openPlan($student, $class, 100, $this->admin);
+
+    markMonthlyAttendance($student, $class, '2026-03-07', AttendanceStatus::Present->value);
+    markMonthlyAttendance($student, $class, '2026-03-14', AttendanceStatus::Present->value);
+
+    // 月缴生先上课后结算：负余额只表示已上课待结算，逾期只看月缴行，报名不动
+    $enrollment = Enrollment::query()
+        ->where('student_id', $student->id)
+        ->where('course_class_id', $class->id)
+        ->firstOrFail();
+
+    expect(app(CreditLedgerService::class)->balanceFor($student->id, $course->id))->toBe(-2)
+        ->and($enrollment->fresh()->payment_status)->toBe(EnrollmentPaymentStatus::Paid);
 });
 
 test('collect settles present lessons times unit price and credits after pay', function () {

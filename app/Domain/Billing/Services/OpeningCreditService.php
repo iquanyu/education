@@ -170,7 +170,9 @@ class OpeningCreditService
     {
         $status = Course::query()->whereKey($courseId)->value('status');
 
-        if ($status === CourseStatus::Finished->value) {
+        // value() 带 enum cast 返回枚举实例，须解包再比字符串
+        $statusValue = $status instanceof CourseStatus ? $status->value : $status;
+        if ($statusValue === CourseStatus::Finished->value) {
             throw ValidationException::withMessages([
                 'course' => '课程已结课，不能补录课次',
             ]);

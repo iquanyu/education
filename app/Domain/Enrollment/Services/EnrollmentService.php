@@ -55,6 +55,10 @@ class EnrollmentService
 
             $intentFields = $trial
                 ? [
+                    // 老仓 buildEnrollmentPivot 对 trial 也落 enrolled_at（默认今天）：
+                    // 报名日是计费锚点（报名前的课不收费），试听缺省会把全班
+                    // 历史课次算进应收（QuotingService enrolled_at=null 不过滤）
+                    'enrolled_at' => today(),
                     'trial_at' => today(),
                     'trial_source' => $validated['trial_source'] ?? null,
                     'payment_status' => PaymentStatus::Trial,
@@ -327,7 +331,9 @@ class EnrollmentService
             ? $class->course->status
             : Course::query()->whereKey($class->course_id)->value('status');
 
-        if ($courseStatus === CourseStatus::Finished->value) {
+        // value() 带 enum cast 返回枚举实例，须解包再比字符串
+        $courseStatusValue = $courseStatus instanceof CourseStatus ? $courseStatus->value : $courseStatus;
+        if ($courseStatusValue === CourseStatus::Finished->value) {
             throw ValidationException::withMessages([
                 'course_class_id' => '课程已结课，不能报名或转入',
             ]);

@@ -93,6 +93,9 @@ test('试听登记：trial 状态 + 试听日与来源必填', function () {
 
     expect($enrollment->payment_status)->toBe(PaymentStatus::Trial)
         ->and($enrollment->trial_at)->not->toBeNull()
+        // 老仓口径：trial 也落 enrolled_at（计费锚点——报名前的课不收费，
+        // 试听缺省会把全班历史课次算进应收）
+        ->and($enrollment->enrolled_at)->not->toBeNull()
         ->and($enrollment->trial_source)->toBe('家长转介绍');
 });
 

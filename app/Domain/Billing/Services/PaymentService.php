@@ -285,8 +285,10 @@ class PaymentService
     public function refundPayment(Payment $payment, array $validated, ?User $actor = null): Payment
     {
         // 课程结课防线（Phase 7 切片 5）：结课课程上的退费全拒（余额走结课余额台账）
+        // value() 带 enum cast 返回枚举实例，须解包再比字符串
         $courseStatus = Course::query()->whereKey($payment->course_id)->value('status');
-        if ($courseStatus === CourseStatus::Finished->value) {
+        $courseStatusValue = $courseStatus instanceof CourseStatus ? $courseStatus->value : $courseStatus;
+        if ($courseStatusValue === CourseStatus::Finished->value) {
             throw ValidationException::withMessages([
                 'payment' => '课程已结课，退费请走结课余额台账',
             ]);

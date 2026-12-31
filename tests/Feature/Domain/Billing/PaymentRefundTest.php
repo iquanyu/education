@@ -149,6 +149,24 @@ test('admin can refund and drop student from class', function () {
             ->value('status'))->toBe(EnrollmentStatus::Dropped);
 });
 
+test('结课课程退费被拒：走结课余额台账（enum 解包回归防护）', function () {
+    $payment = payRefundSetup();
+
+    // 课程结课（直接置状态，聚焦退费防线本身）
+    Course::query()->whereKey($payment->course_id)->update(['status' => 'finished']);
+
+    actingAs($this->admin)
+        ->from('/admin/billing/payments')
+        ->post("/admin/billing/payments/{$payment->id}/refund", [
+            'remove_from_class' => false,
+        ])->assertRedirect()
+        ->assertSessionHasErrors('payment');
+
+    // value() 取回是枚举实例（Laravel 13 cast），曾经 === 字符串恒 false 防线失效
+    expect($payment->fresh()->status)->toBe(PaymentStatus::Paid)
+        ->and(PaymentRefund::query()->where('payment_id', $payment->id)->count())->toBe(0);
+});
+
 test('cannot refund a payment that is already refunded', function () {
     $payment = payRefundSetup();
 

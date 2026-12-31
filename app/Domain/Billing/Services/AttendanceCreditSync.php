@@ -29,6 +29,7 @@ class AttendanceCreditSync implements SyncsAttendanceConsumption
 {
     public function __construct(
         protected CreditLedgerService $credits,
+        protected Installments\InstallmentService $installments,
     ) {}
 
     public function sync(AttendanceRecord $record): void
@@ -87,6 +88,7 @@ class AttendanceCreditSync implements SyncsAttendanceConsumption
                 $student,
                 (int) $record->course_class_id,
                 $courseId,
+                $this->installments,
             );
 
             return;
@@ -106,6 +108,7 @@ class AttendanceCreditSync implements SyncsAttendanceConsumption
             $student,
             (int) $record->course_class_id,
             $courseId,
+            $this->installments,
         );
     }
 
@@ -143,6 +146,7 @@ class AttendanceCreditSync implements SyncsAttendanceConsumption
             $student,
             (int) $record->course_class_id,
             $courseId,
+            $this->installments,
         );
     }
 
