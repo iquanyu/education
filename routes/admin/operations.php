@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\Operations\BatchNotificationController;
+use App\Http\Controllers\Admin\Operations\GlobalSearchController;
 use App\Http\Controllers\Admin\Operations\OperationLogController;
 use App\Http\Controllers\Admin\Operations\PaymentReminderController;
 use App\Http\Controllers\Admin\Operations\RecycleBinController;
@@ -45,4 +46,8 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
         ->name('admin.system-settings.edit');
     Route::put('/system-settings', [SystemSettingController::class, 'update'])
         ->name('admin.system-settings.update');
+
+    // ⌘K 命令面板实体检索（学员/班级/课程 top 4；teacher 只搜本班学员）
+    Route::get('/search', GlobalSearchController::class)
+        ->name('admin.search');
 });
