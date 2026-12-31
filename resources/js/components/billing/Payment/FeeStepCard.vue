@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Copy } from '@lucide/vue';
 import { computed } from 'vue';
+import AmountPad from '@/components/AmountPad.vue';
 import MonthlySummary from '@/components/billing/Payment/MonthlySummary.vue';
 import { usePaymentForm } from '@/components/billing/paymentForm';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type {
@@ -66,6 +66,24 @@ const classLabel = computed(() =>
         ? `${props.courseClass.course.name} · ${props.courseClass.name}`
         : '—',
 );
+
+// 手改实收快捷金额：建议金额 + 各优惠后金额
+const amountPresets = computed(() => {
+    const values = new Set<number>();
+
+    if (!props.quoteFailed) {
+        values.add(props.suggestedAmount);
+    }
+
+    for (const discount of props.discounts) {
+        values.add(discount.final_amount);
+    }
+
+    return [...values]
+        .filter((value) => value > 0)
+        .sort((a, b) => a - b)
+        .slice(0, 3);
+});
 </script>
 
 <template>
@@ -289,26 +307,22 @@ const classLabel = computed(() =>
                 <span class="text-sm font-medium">手改实收金额</span>
             </label>
 
-            <div v-if="overrideAmount" class="space-y-2">
-                <Label for="final_amount">实收金额（元）</Label>
-                <Input
-                    id="final_amount"
-                    :model-value="finalAmountInput ?? undefined"
-                    @update:model-value="
-                        (value) =>
-                            (finalAmountInput =
-                                value === '' || value === null
-                                    ? null
-                                    : Number(value))
+            <div v-if="overrideAmount" class="max-w-sm space-y-2">
+                <AmountPad
+                    v-model="finalAmountInput"
+                    :title="
+                        student?.name
+                            ? `实收金额（元）· ${student.name}`
+                            : '实收金额（元）'
                     "
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    required
+                    :presets="amountPresets"
+                    :max="quoteFailed ? null : suggestedAmount * 2"
+                    :hint="
+                        quoteFailed
+                            ? '报价失败，请手改并备注原因'
+                            : '手改实收须在备注写明原因'
+                    "
                 />
-                <p class="text-xs text-muted-foreground">
-                    手改实收须在备注写明原因
-                </p>
                 <p
                     v-if="form.errors.final_amount"
                     class="text-xs text-destructive"

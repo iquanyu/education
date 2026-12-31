@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
+import AmountPad from '@/components/AmountPad.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -176,12 +177,11 @@ const dialogOpen = computed({
                 <div v-else class="grid grid-cols-2 gap-3">
                     <div class="space-y-2">
                         <Label>金额（元）</Label>
-                        <Input
-                            v-model.number="amount"
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            required
+                        <AmountPad
+                            :model-value="amount || null"
+                            @update:model-value="amount = $event ?? 0"
+                            title="补录金额"
+                            hint="金额 ÷ 单价向下取整，余数留痕备注"
                         />
                         <p
                             v-if="errors.amount"
