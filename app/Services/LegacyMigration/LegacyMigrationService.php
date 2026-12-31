@@ -4,6 +4,7 @@ namespace App\Services\LegacyMigration;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * 老仓 → 新库一次性 ETL（重构方案 §2.6；Phase 8 交付，切换后用完即删）。
@@ -81,21 +82,23 @@ class LegacyMigrationService
                 'label' => '教室',
                 // 老仓 status enum(available/in_use/maintenance)；新仓 status string(16) 同值直拷
                 'transform' => fn (array $row): array => $this->pick($row, [
-                    'id', 'name', 'building', 'capacity', 'status', 'remark', 'created_at', 'updated_at', 'deleted_at',
+                    'id', 'name', 'building', 'floor', 'capacity', 'facilities', 'status', 'remark',
+                    'created_at', 'updated_at', 'deleted_at',
                 ]),
             ],
             [
                 'source' => 'courses',
                 'target' => 'courses',
                 'label' => '课程',
-                // 老仓 status active/inactive → 新仓 active + is_enrollable（矩阵 #16）
+                // 老仓 status active/inactive → 新仓 active + is_enrollable（矩阵 #16）；
+                // 老仓 finished → 新仓 finished（Phase 7 已有课程结课，老仓同款）
                 'transform' => function (array $row): array {
                     $out = $this->pick($row, [
                         'id', 'name', 'course_type', 'grade_type', 'grade', 'lesson_price',
                         'total_lessons', 'total_price', 'remark',
                         'finished_at', 'finished_by', 'created_at', 'updated_at', 'deleted_at',
                     ]);
-                    $out['status'] = 'finished';
+                    $out['status'] = ($row['status'] ?? 'active') === 'finished' ? 'finished' : 'active';
                     $out['is_enrollable'] = ($row['status'] ?? 'active') !== 'inactive';
 
                     return $out;
@@ -117,8 +120,7 @@ class LegacyMigrationService
                 'label' => '报名（course_class_student → enrollments）',
                 'transform' => function (array $row): array {
                     $classId = (int) $row['course_class_id'];
-                    $courseId = (int) DB::connection('legacy')->table('course_classes')
-                        ->where('id', $classId)->value('course_id');
+                    $courseId = $this->courseIdByClass($classId);
 
                     $out = [
                         'id' => $row['id'],
@@ -152,14 +154,20 @@ class LegacyMigrationService
             [
                 'source' => 'payments',
                 'target' => 'payments',
-                'label' => '缴费单（资金敏感，直拷）',
-                'transform' => fn (array $row): array => $this->pick($row, [
-                    'id', 'student_id', 'course_class_id', 'course_id', 'original_amount',
-                    'discount_type', 'discount_value', 'discount_rule_id', 'discount_amount',
-                    'final_amount', 'payment_method', 'payment_date', 'status', 'transaction_no',
-                    'refunded_amount', 'billing_mode', 'package_lessons', 'lessons_purchased',
-                    'lesson_unit_price', 'due_date', 'remark', 'created_at', 'updated_at', 'deleted_at',
-                ]),
+                'label' => '缴费单（资金敏感，直拷 + 补 course_id）',
+                'transform' => function (array $row): array {
+                    $out = $this->pick($row, [
+                        'id', 'student_id', 'course_class_id', 'package_lessons', 'lessons_purchased',
+                        'lessons_credited', 'unit_price', 'original_amount', 'discount_rule_id',
+                        'discount_type', 'discount_value', 'discount_amount', 'final_amount',
+                        'refunded_amount', 'payment_method', 'transaction_no', 'payment_date',
+                        'due_date', 'status', 'billing_mode', 'remark', 'created_by', 'updated_by',
+                        'remark', 'created_at', 'updated_at',
+                    ]);
+                    $out['course_id'] = $this->courseIdByClass((int) $row['course_class_id']);
+
+                    return $out;
+                },
             ],
             [
                 'source' => 'payment_installments',
@@ -167,13 +175,14 @@ class LegacyMigrationService
                 'label' => '月缴期次（canceled_at → cancelled_at）',
                 'transform' => function (array $row): array {
                     $out = $this->pick($row, [
-                        'id', 'student_id', 'course_class_id', 'course_id', 'payment_id',
+                        'id', 'student_id', 'course_class_id', 'payment_id',
                         'installment_no', 'installment_count', 'package_lessons', 'lessons_credited',
                         'unit_price', 'amount', 'total_amount', 'due_date', 'status', 'paid_at',
                         'plan_opened_at', 'note', 'created_at', 'updated_at',
                     ]);
-                    // 老仓拼写 canceled_at → 新仓 cancelled_at
+                    // 老仓拼写 canceled_at → 新仓 cancelled_at；补 course_id
                     $out['cancelled_at'] = $row['canceled_at'] ?? null;
+                    $out['course_id'] = $this->courseIdByClass((int) $row['course_class_id']);
 
                     return $out;
                 },
@@ -182,11 +191,19 @@ class LegacyMigrationService
                 'source' => 'payment_refunds',
                 'target' => 'payment_refunds',
                 'label' => '退款凭证（资金敏感，直拷）',
-                'transform' => fn (array $row): array => $this->pick($row, [
-                    'id', 'payment_id', 'student_id', 'amount', 'method', 'reason',
-                    'refunded_at', 'course_finish_source', 'processed_by', 'remark',
-                    'created_at', 'updated_at',
-                ]),
+                'transform' => function (array $row): array {
+                    $out = $this->pick($row, [
+                        'id', 'voucher_no', 'payment_id', 'source_type', 'course_finish_balance_id',
+                        'student_id', 'course_class_id', 'amount', 'refundable_lessons',
+                        'consumed_lessons', 'refund_method', 'refund_date', 'remove_from_class',
+                        'remark', 'created_by', 'created_at', 'updated_at',
+                    ]);
+                    $out['course_id'] = $row['course_class_id'] !== null
+                        ? $this->courseIdByClass((int) $row['course_class_id'])
+                        : $this->paymentCourseId((int) $row['payment_id']);
+
+                    return $out;
+                },
             ],
             [
                 'source' => 'student_course_credits',
@@ -197,21 +214,12 @@ class LegacyMigrationService
                 ]),
             ],
             [
-                'source' => 'student_credit_ledgers',
-                'target' => 'student_credit_ledgers',
-                'label' => '课次流水（课次敏感，直拷）',
-                'transform' => fn (array $row): array => $this->pick($row, [
-                    'id', 'student_id', 'course_id', 'source_type', 'source_id', 'payment_id',
-                    'lessons_delta', 'lesson_credit_after', 'expires_at', 'note',
-                    'created_at', 'updated_at',
-                ]),
-            ],
-            [
                 'source' => 'student_discounts',
                 'target' => 'student_discounts',
                 'label' => '学员优惠',
                 'transform' => fn (array $row): array => $this->pick($row, [
-                    'id', 'student_id', 'discount_rule_id', 'start_date', 'end_date',
+                    'id', 'student_id', 'course_class_id', 'discount_type', 'discount_value',
+                    'discount_note', 'start_date', 'end_date', 'is_active',
                     'created_at', 'updated_at',
                 ]),
             ],
@@ -220,8 +228,8 @@ class LegacyMigrationService
                 'target' => 'discount_rules',
                 'label' => '优惠规则',
                 'transform' => fn (array $row): array => $this->pick($row, [
-                    'id', 'name', 'type', 'value', 'min_amount', 'max_uses', 'used_count',
-                    'tax_base', 'is_active', 'effective_from', 'effective_to',
+                    'id', 'name', 'discount_type', 'discount_value', 'tax_base', 'scope',
+                    'scope_id', 'max_usage', 'used_count', 'start_date', 'end_date', 'is_active',
                     'created_at', 'updated_at',
                 ]),
             ],
@@ -230,8 +238,18 @@ class LegacyMigrationService
                 'target' => 'attendance_records',
                 'label' => '考勤记录',
                 'transform' => fn (array $row): array => $this->pick($row, [
-                    'id', 'course_class_id', 'student_id', 'class_date', 'status', 'remark',
-                    'makeup_class_id', 'created_at', 'updated_at', 'deleted_at',
+                    'id', 'course_class_id', 'student_id', 'class_date', 'status', 'check_in_time',
+                    'remark', 'created_at', 'updated_at', 'deleted_at',
+                ]),
+            ],
+            [
+                'source' => 'student_credit_ledgers',
+                'target' => 'student_credit_ledgers',
+                'label' => '课次流水（课次敏感，直拷）',
+                'transform' => fn (array $row): array => $this->pick($row, [
+                    'id', 'student_id', 'course_id', 'course_class_id', 'payment_id', 'attendance_id',
+                    'type', 'lessons_delta', 'remark', 'expires_at', 'source_ledger_id', 'created_by',
+                    'created_at', 'updated_at',
                 ]),
             ],
             [
@@ -239,8 +257,8 @@ class LegacyMigrationService
                 'target' => 'makeup_classes',
                 'label' => '补课安排',
                 'transform' => fn (array $row): array => $this->pick($row, [
-                    'id', 'student_id', 'original_class_id', 'makeup_class_id', 'makeup_date',
-                    'status', 'remark', 'created_at', 'updated_at',
+                    'id', 'student_id', 'original_class_id', 'original_date', 'makeup_class_id',
+                    'makeup_date', 'status', 'remark', 'created_at', 'updated_at',
                 ]),
             ],
             [
@@ -248,11 +266,100 @@ class LegacyMigrationService
                 'target' => 'attendance_record_histories',
                 'label' => '考勤修正历史',
                 'transform' => fn (array $row): array => $this->pick($row, [
-                    'id', 'attendance_record_id', 'old_status', 'new_status', 'changed_by',
-                    'reason', 'created_at',
+                    'id', 'attendance_record_id', 'student_id', 'course_class_id', 'class_date',
+                    'from_status', 'to_status', 'remark', 'changed_by', 'created_at',
+                ]),
+            ],
+            [
+                'source' => 'exams',
+                'target' => 'exams',
+                'label' => '考试',
+                'transform' => fn (array $row): array => $this->pick($row, [
+                    'id', 'name', 'exam_date', 'exam_type', 'created_at', 'updated_at', 'deleted_at',
+                ]),
+            ],
+            [
+                'source' => 'exam_results',
+                'target' => 'exam_results',
+                'label' => '考试成绩',
+                'transform' => fn (array $row): array => $this->pick($row, [
+                    'id', 'exam_id', 'student_id', 'course_class_id', 'score', 'total_score',
+                    'remark', 'trend', 'created_at', 'updated_at',
+                ]),
+            ],
+            [
+                'source' => 'exam_essay_topics',
+                'target' => 'exam_essay_topics',
+                'label' => '考试作文题',
+                'transform' => fn (array $row): array => $this->pick($row, [
+                    'id', 'exam_id', 'school_id', 'grade', 'topic', 'created_at', 'updated_at',
+                ]),
+            ],
+            [
+                'source' => 'exam_skill_categories',
+                'target' => 'exam_skill_categories',
+                'label' => '考试知识点分类',
+                'transform' => fn (array $row): array => $this->pick($row, [
+                    'id', 'name', 'sort', 'created_at', 'updated_at',
+                ]),
+            ],
+            [
+                'source' => 'exam_skill_items',
+                'target' => 'exam_skill_items',
+                'label' => '考试知识点',
+                'transform' => fn (array $row): array => $this->pick($row, [
+                    'id', 'exam_skill_category_id', 'name', 'sort', 'created_at', 'updated_at',
+                ]),
+            ],
+            [
+                'source' => 'exam_skill_item_grade',
+                'target' => 'exam_skill_item_grades',
+                'label' => '知识点年级关联（表名单复数归一）',
+                'transform' => fn (array $row): array => $this->pick($row, [
+                    'id', 'exam_skill_item_id', 'grade', 'created_at', 'updated_at',
+                ]),
+            ],
+            [
+                'source' => 'exam_exam_skill_item',
+                'target' => 'exam_exam_skill_item',
+                'label' => '考试知识点挂载',
+                'transform' => fn (array $row): array => $this->pick($row, [
+                    'id', 'exam_id', 'exam_skill_item_id', 'grade', 'created_at', 'updated_at',
                 ]),
             ],
         ];
+    }
+
+    /**
+     * class → course 反查（全库一次加载缓存）。
+     *
+     * @var array<int, int>|null
+     */
+    protected ?array $courseIdByClassCache = null;
+
+    protected function courseIdByClass(int $classId): int
+    {
+        if ($this->courseIdByClassCache === null) {
+            $this->courseIdByClassCache = [];
+            foreach (DB::connection('legacy')->table('course_classes')->get(['id', 'course_id']) as $row) {
+                $this->courseIdByClassCache[(int) $row->id] = (int) $row->course_id;
+            }
+        }
+
+        return $this->courseIdByClassCache[$classId] ?? 1;
+    }
+
+    protected function paymentCourseId(int $paymentId): ?int
+    {
+        $classId = DB::connection('legacy')->table('payments')
+            ->where('id', $paymentId)
+            ->value('course_class_id');
+
+        if ($classId === null) {
+            return null;
+        }
+
+        return $this->courseIdByClass((int) $classId);
     }
 
     /**
@@ -427,6 +534,39 @@ class LegacyMigrationService
                 $payload[] = ($mapper['transform'])((array) $row);
             }
 
+            if ($payload === []) {
+                return;
+            }
+
+            // 行间键集归一（transform 按状态补列时行可能缺键，批插需一致）
+            /** @var list<string> $columns */
+            $columns = array_values(array_intersect(
+                array_map('strval', array_unique(array_merge(...array_map('array_keys', $payload)))),
+                $this->targetColumns($mapper['target']),
+            ));
+            $payload = array_map(function (array $row) use ($columns): array {
+                foreach ($columns as $column) {
+                    $row[$column] ??= null;
+                }
+
+                return $row;
+            }, $payload);
+
+            // NOT NULL 且有默认值的列：全为 NULL 时剔除整列交库默认（方案 §2.6「NULL 剔除交库默认」）
+            $columns = array_values(array_filter(
+                $columns,
+                function (string $column) use ($payload, $mapper): bool {
+                    $allNull = collect($payload)->every(fn (array $row): bool => $row[$column] === null);
+                    if (! $allNull) {
+                        return true;
+                    }
+
+                    return $this->targetColumnNullable($mapper['target'], $column);
+                },
+            ));
+
+            $payload = array_map(fn (array $row): array => collect($row)->only($columns)->all(), $payload);
+
             foreach (array_chunk($payload, 200) as $chunk) {
                 DB::table($mapper['target'])->insert($chunk);
                 $count += count($chunk);
@@ -434,6 +574,39 @@ class LegacyMigrationService
         });
 
         return $count;
+    }
+
+    /**
+     * 目标表列清单（transform 白名单与目标 schema 的交集判定用）。
+     *
+     * @return list<string>
+     */
+    protected function targetColumns(string $table): array
+    {
+        static $cache = [];
+
+        if (! array_key_exists($table, $cache)) {
+            $cache[$table] = array_column(Schema::getColumns($table), 'name');
+        }
+
+        return $cache[$table];
+    }
+
+    /**
+     * 目标列是否可空（NULL 可落库）——不可空且全 NULL 的列交库默认前先要知道这个。
+     */
+    protected function targetColumnNullable(string $table, string $column): bool
+    {
+        static $cache = [];
+
+        $key = $table.'.'.$column;
+        if (! array_key_exists($key, $cache)) {
+            $info = collect(Schema::getColumns($table))
+                ->firstWhere('name', $column);
+            $cache[$key] = $info === null ? true : (bool) $info['nullable'];
+        }
+
+        return $cache[$key];
     }
 
     /**
