@@ -49,3 +49,4 @@ yarn-error.log
 
 # 本地数据导入/维护脚本（不入库）
 *.local.sh
+.workbuddy/
