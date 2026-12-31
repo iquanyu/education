@@ -160,12 +160,22 @@ const submitRefund = () => {
         </div>
 
         <Card>
-            <CardContent class="text-sm text-muted-foreground">
-                结课剩余课时进入台账待处置：<strong>转入</strong>其他课程新班（现金口径随行保留）或
-                <strong>退费</strong
-                >（现金来源按原单价折算退现金；非现金权益只冲正不退现金）。
-                处置不可重复；台账与余额不一致时请先运行
-                <code>course-finish:reconcile-balances</code>。
+            <CardContent class="space-y-1 text-sm text-muted-foreground">
+                <p>
+                    结课剩余课时进入台账待处置：<strong>转入</strong>其他课程新班（全部课次随行保留）或
+                    <strong>退费</strong>（按实购课次 ×
+                    原单价退现金，赠送课次只冲正不退）。
+                </p>
+                <p>
+                    <strong>非现金课次</strong
+                    >＝优惠赠送（实付超出原单价可购的部分）＋补录/结转等无实收权益——
+                    标记<strong>「全赠送」</strong>的行退费金额为
+                    ¥0，但全部课次仍可转入新班。
+                </p>
+                <p>
+                    处置不可重复；台账与余额不一致时请先运行
+                    <code>course-finish:reconcile-balances</code>。
+                </p>
             </CardContent>
         </Card>
 
@@ -205,9 +215,22 @@ const submitRefund = () => {
                                     row.noncash_lessons
                                 }}）
                             </TableCell>
-                            <TableCell class="tabular-nums"
-                                >¥{{ row.cash_amount }}</TableCell
-                            >
+                            <TableCell class="tabular-nums">
+                                <template v-if="row.cash_lessons === 0">
+                                    <span
+                                        class="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
+                                        >全赠送</span
+                                    >
+                                    <span
+                                        class="block text-xs text-muted-foreground"
+                                    >
+                                        ¥{{ row.cash_amount }}（不可退现）
+                                    </span>
+                                </template>
+                                <template v-else>
+                                    ¥{{ row.cash_amount }}
+                                </template>
+                            </TableCell>
                             <TableCell>
                                 <span
                                     class="rounded px-1.5 py-0.5 text-xs"
@@ -330,12 +353,21 @@ const submitRefund = () => {
                 <DialogHeader>
                     <DialogTitle>结课余额退费</DialogTitle>
                     <DialogDescription>
-                        {{ refundTarget?.student_name }}：现金
-                        {{ refundTarget?.cash_lessons }} 节 ¥{{
-                            refundTarget?.cash_amount
-                        }}
-                        退现金；非现金
-                        {{ refundTarget?.noncash_lessons }} 节只冲正不退款。
+                        <template v-if="refundTarget?.cash_lessons === 0">
+                            {{ refundTarget?.student_name }} 的
+                            {{ refundTarget?.lessons }}
+                            节全部为优惠赠送课次——退费不会产生现金退款，仅作废该
+                            {{ refundTarget?.lessons }}
+                            节赠送课次。如需保留课次请改用「转入」。
+                        </template>
+                        <template v-else>
+                            {{ refundTarget?.student_name }}：现金
+                            {{ refundTarget?.cash_lessons }} 节 ¥{{
+                                refundTarget?.cash_amount
+                            }}
+                            退现金；非现金
+                            {{ refundTarget?.noncash_lessons }} 节只冲正不退款。
+                        </template>
                     </DialogDescription>
                 </DialogHeader>
                 <div class="space-y-4">
