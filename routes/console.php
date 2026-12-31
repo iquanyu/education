@@ -7,6 +7,7 @@ use App\Domain\Billing\Models\StudentCreditLedger;
 use App\Domain\Billing\Services\CreditLedgerService;
 use App\Domain\Billing\Services\Installments\InstallmentService;
 use App\Domain\Communication\Services\ClassReminderService;
+use App\Domain\Examination\Services\AcademicTermService;
 use App\Domain\Finishing\Services\CourseFinishBalanceService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Inspiring;
@@ -237,3 +238,20 @@ Artisan::command('course-finish:reconcile-balances {--apply : 实际写库修复
         $this->warn('有 '.count($manual).' 条需人工核查流水后再处理');
     }
 })->purpose('Reconcile pending course-finish balances that drifted after finishing');
+
+/**
+ * 学期默认考试（老仓 exams:ensure-defaults）：
+ * 确保本学年每学期有一场期中 + 一场期末（月考/其他保持手工创建；幂等）。
+ */
+Artisan::command('exams:ensure-defaults {--year= : 学年起点（如 2026，9 月起算）}', function (AcademicTermService $terms) {
+    $year = $this->option('year');
+    $created = $terms->ensureDefaultTermExams(
+        $year !== null && $year !== '' ? (int) $year : null,
+    );
+
+    if ($created > 0) {
+        $this->info("已创建 {$created} 场默认期中/期末考试");
+    } else {
+        $this->info('本学年默认期中/期末考试已齐全');
+    }
+})->purpose('Ensure default midterm/final exams exist for the academic year')->dailyAt('01:10');

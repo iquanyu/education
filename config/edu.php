@@ -32,4 +32,10 @@ return [
         'unrenewed_days' => 60,
     ],
 
+    // 考试及格线百分比（得分率 ≥ 此值记及格；运行时钳制 1-100）
+    'exam_pass_percent' => env('EDU_EXAM_PASS_PERCENT', 60),
+
+    // 待办中心：近 N 天内考试 0 成绩提示录入
+    'exam_todo_days' => 45,
+
 ];

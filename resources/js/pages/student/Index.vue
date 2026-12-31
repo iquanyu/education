@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     LogOut,
     MoreHorizontal,
@@ -322,7 +322,12 @@ const confirmDelete = () => {
                             >
                                 <TableCell>
                                     <div class="font-medium">
-                                        {{ student.name }}
+                                        <Link
+                                            :href="`/admin/students/${student.id}`"
+                                            class="hover:underline"
+                                        >
+                                            {{ student.name }}
+                                        </Link>
                                     </div>
                                     <div class="text-xs text-muted-foreground">
                                         {{

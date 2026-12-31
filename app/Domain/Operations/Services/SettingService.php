@@ -115,6 +115,26 @@ class SettingService
                 'min' => 0,
                 'max' => 365,
             ],
+            [
+                'key' => 'edu.exam_pass_percent',
+                'group' => 'exam',
+                'group_label' => '考试',
+                'label' => '及格线百分比',
+                'description' => '得分率 ≥ 该值记及格（考试详情及格率口径；运行时钳制 1-100）',
+                'type' => 'integer',
+                'min' => 1,
+                'max' => 100,
+            ],
+            [
+                'key' => 'edu.exam_todo_days',
+                'group' => 'exam',
+                'group_label' => '考试',
+                'label' => '成绩待录回看天数',
+                'description' => '近多少天内的考试 0 成绩时列入待办提醒录入',
+                'type' => 'integer',
+                'min' => 1,
+                'max' => 365,
+            ],
         ];
     }
 

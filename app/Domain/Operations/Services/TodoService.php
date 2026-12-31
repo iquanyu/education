@@ -8,16 +8,16 @@ use App\Domain\Attendance\Models\MakeupClass;
 use App\Domain\Enrollment\Data\EnrollmentStatus;
 use App\Domain\Enrollment\Data\PaymentStatus as EnrollmentPaymentStatus;
 use App\Domain\Enrollment\Models\Enrollment;
+use App\Domain\Examination\Models\Exam;
 use App\Domain\Scheduling\Models\CourseClass;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
 /**
- * 待办中心（老仓 DashboardService::todos 拆出，按新仓模型裁剪：
- * 无考试待办——Phase 5 跳过）。
+ * 待办中心（老仓 DashboardService::todos 拆出，按新仓模型裁剪）。
  *
- * 五类来源：漏点名（今日+近 7 天） / 试听待确认 / 待缴费·欠费
- * （admin/staff） / 补课待完成 / 即将结课。
+ * 六类来源：漏点名（今日+近 7 天） / 试听待确认 / 待缴费·欠费
+ * （admin/staff） / 补课待完成 / 成绩未录入（近 N 天 0 成绩） / 即将结课。
  */
 class TodoService
 {
@@ -41,6 +41,7 @@ class TodoService
             'trial' => 0,
             'payment' => 0,
             'makeup' => 0,
+            'exam' => 0,
             'expiring' => 0,
         ];
 
@@ -144,11 +145,53 @@ class TodoService
             ];
         }
 
+        foreach ($this->examTodos() as $todo) {
+            $todos[] = $todo;
+        }
+
         foreach ($this->expiringTodos($user) as $todo) {
             $todos[] = $todo;
         }
 
         return array_slice($todos, 0, $limit);
+    }
+
+    /**
+     * 成绩未录入待办：近 N 天（edu.exam_todo_days，默认 45）内考试 0 成绩。
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function examTodos(): array
+    {
+        $days = max(1, (int) config('edu.exam_todo_days', 45));
+        $today = Carbon::today()->toDateString();
+        $from = Carbon::today()->subDays($days)->toDateString();
+
+        $todos = [];
+
+        $examRows = Exam::query()
+            ->withCount('examResults')
+            ->whereDate('exam_date', '>=', $from)
+            ->whereDate('exam_date', '<=', $today)
+            ->orderByDesc('exam_date')
+            ->limit(10)
+            ->get(['id', 'name', 'exam_date']);
+
+        foreach ($examRows as $exam) {
+            if ((int) $exam->exam_results_count > 0) {
+                continue;
+            }
+
+            $todos[] = [
+                'id' => 'exam-'.$exam->id,
+                'type' => 'exam',
+                'title' => $exam->name.' - 成绩未录入',
+                'description' => '考试日 '.$exam->exam_date->format('Y-m-d'),
+                'href' => "/admin/exams/{$exam->id}",
+            ];
+        }
+
+        return $todos;
     }
 
     /**

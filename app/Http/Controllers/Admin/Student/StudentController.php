@@ -3,11 +3,19 @@
 namespace App\Http\Controllers\Admin\Student;
 
 use App\Domain\Access\Services\DtoRedactor;
+use App\Domain\Enrollment\Data\EnrollmentStatus;
+use App\Domain\Enrollment\Data\PaymentStatus;
+use App\Domain\Enrollment\Models\Enrollment;
+use App\Domain\Examination\Data\ExamType;
+use App\Domain\Examination\Models\ExamResult;
 use App\Domain\Student\Models\Student;
 use App\Domain\Student\Query\StudentListDto;
 use App\Domain\Student\Query\StudentQuery;
+use App\Domain\Student\Query\StudentTagResolver;
 use App\Domain\Student\Services\StudentService;
 use App\Http\Controllers\Controller;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -21,6 +29,7 @@ class StudentController extends Controller
         protected StudentQuery $query,
         protected StudentService $service,
         protected DtoRedactor $redactor,
+        protected StudentTagResolver $tags,
     ) {}
 
     public function index(Request $request): Response
@@ -43,6 +52,115 @@ class StudentController extends Controller
             'filters' => $request->only(['search', 'school_id', 'grade', 'community_id']),
             'canFinishStudents' => $request->user()->canManageOperations(),
         ]);
+    }
+
+    public function show(Student $student): Response
+    {
+        $this->authorize('view', $student);
+
+        $student->load(['school:id,name', 'community:id,name']);
+
+        /** @var list<object{id: int, course_class_id: int, class_name: string, course_name: string, payment_status: string, enrolled_at: string|null}> $enrollmentRows */
+        $enrollmentRows = Enrollment::query()
+            ->join('course_classes', 'enrollments.course_class_id', '=', 'course_classes.id')
+            ->join('courses', 'enrollments.course_id', '=', 'courses.id')
+            ->where('enrollments.student_id', $student->id)
+            ->where('enrollments.status', EnrollmentStatus::Active)
+            ->orderByDesc('enrollments.enrolled_at')
+            ->toBase()
+            ->get(['enrollments.id', 'enrollments.course_class_id', 'enrollments.payment_status', 'enrollments.enrolled_at', 'course_classes.name as class_name', 'courses.name as course_name'])
+            ->all();
+
+        return Inertia::render('student/Show', [
+            'student' => [
+                'id' => $student->id,
+                'name' => $student->name,
+                'gender' => $student->gender->label(),
+                'birth_date' => $student->birth_date?->format('Y-m-d'),
+                'age' => $student->age,
+                'school_name' => $student->school?->name,
+                'grade' => $student->grade,
+                'class_name' => $student->class_name,
+                'community_name' => $student->community?->name,
+                'address' => $student->address,
+                'parent_name' => $student->parent_name,
+                'parent_phone' => $student->parent_phone,
+                'parent_relation' => $student->parent_relation->label(),
+                'source' => $student->source->label(),
+                'remark' => $student->remark,
+                'tag' => $this->tags->resolve($student)->label(),
+            ],
+            'enrollments' => array_map(fn (object $row): array => [
+                'id' => (int) $row->id,
+                'course_class_id' => (int) $row->course_class_id,
+                'class_name' => $row->class_name,
+                'course_name' => $row->course_name,
+                'payment_status' => PaymentStatus::from($row->payment_status)->label(),
+                'enrolled_at' => $row->enrolled_at,
+            ], $enrollmentRows),
+            'examResults' => $this->examResultRows($student),
+        ]);
+    }
+
+    /**
+     * 成绩趋势 JSON 端点（学员页成绩 tab 懒加载）。
+     */
+    public function examResults(Student $student): JsonResponse
+    {
+        $this->authorize('view', $student);
+
+        return response()->json($this->examResultRows($student));
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    protected function examResultRows(Student $student): array
+    {
+        /** @var list<object{exam_id: int, exam_name: string, exam_date: string, exam_exam_type: string, score: string, total_score: string, percentage: float, grade_label: string, trend: string, remark: string|null}> $rows */
+        $rows = ExamResult::query()
+            ->join('exams', 'exams.id', '=', 'exam_results.exam_id')
+            ->where('exam_results.student_id', $student->id)
+            ->orderBy('exams.exam_date')
+            ->toBase()
+            ->get(['exam_results.exam_id', 'exam_results.score', 'exam_results.total_score', 'exam_results.trend', 'exam_results.remark', 'exams.name as exam_name', 'exams.exam_date', 'exams.exam_type as exam_exam_type'])
+            ->all();
+
+        $mapped = [];
+        foreach ($rows as $row) {
+            // join 行不走模型 cast：日期/枚举显式解析
+            $examDate = Carbon::parse($row->exam_date);
+            $halfYear = (int) $examDate->format('n') <= 6 ? '上半年' : '下半年';
+
+            $mapped[] = [
+                'exam_id' => (int) $row->exam_id,
+                'exam_name' => $row->exam_name,
+                'exam_display_name' => $row->exam_name.'（'.$halfYear.'）',
+                'exam_date' => $examDate->format('Y-m-d'),
+                'exam_type' => ExamType::from($row->exam_exam_type)->label(),
+                'score' => $row->score,
+                'total_score' => $row->total_score,
+                'percentage' => round(((float) $row->score / (float) $row->total_score) * 100, 2),
+                'grade_label' => $this->gradeLabel((float) $row->score, (float) $row->total_score),
+                'trend' => $row->trend,
+                'remark' => $row->remark,
+            ];
+        }
+
+        return $mapped;
+    }
+
+    protected function gradeLabel(float $score, float $total): string
+    {
+        $percentage = $total > 0 ? ($score / $total) * 100 : 0.0;
+
+        return match (true) {
+            $percentage >= 90 => '优秀',
+            $percentage >= 80 => '良好',
+            $percentage >= 70 => '中等',
+            $percentage >= 60 => '及格',
+            default => '不及格',
+        };
     }
 
     public function store(Request $request): RedirectResponse

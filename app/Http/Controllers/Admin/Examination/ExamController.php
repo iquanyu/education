@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Examination;
 use App\Domain\Examination\Data\ExamType;
 use App\Domain\Examination\Models\Exam;
 use App\Domain\Examination\Policies\ExamPolicy;
+use App\Domain\Examination\Services\EssayTopicStatsService;
 use App\Domain\Examination\Services\ExamResultEntryService;
 use App\Domain\Examination\Services\ExamService;
 use App\Domain\Scheduling\Models\CourseClass;
@@ -27,6 +28,7 @@ class ExamController extends Controller
     public function __construct(
         protected ExamService $exams,
         protected ExamResultEntryService $resultEntry,
+        protected EssayTopicStatsService $topicStats,
     ) {}
 
     /**
@@ -78,6 +80,13 @@ class ExamController extends Controller
             ...$this->exams->getExamsWithFilters($request),
             'filters' => $request->only(['search', 'exam_type', 'date_from', 'date_to']),
         ]);
+    }
+
+    public function topicStats(Request $request): Response
+    {
+        $this->authorize('viewAny', Exam::class);
+
+        return Inertia::render('exams/TopicStats', $this->topicStats->getTopicFrequencyStats($request));
     }
 
     public function show(Exam $exam): Response

@@ -13,6 +13,8 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
         ->name('admin.exams.create');
     Route::post('/exams', [ExamController::class, 'store'])
         ->name('admin.exams.store');
+    Route::get('/exams/topic-stats', [ExamController::class, 'topicStats'])
+        ->name('admin.exams.topicStats');
     Route::get('/exams/{exam}', [ExamController::class, 'show'])
         ->name('admin.exams.show');
     Route::get('/exams/{exam}/edit', [ExamController::class, 'edit'])
