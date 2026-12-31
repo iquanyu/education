@@ -31,6 +31,24 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    Combobox,
+    ComboboxAnchor,
+    ComboboxEmpty,
+    ComboboxInput,
+    ComboboxItem,
+    ComboboxList,
+    ComboboxViewport,
+} from '@/components/ui/combobox';
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from '@/components/ui/empty';
+import { Field, FieldContent, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -296,11 +314,8 @@ const fetchCandidates = async (search: string) => {
             students: { value: number; label: string; grade: string | null }[];
         };
         enrollCandidates.value = data.students;
-        if (data.students.length > 0) {
-            enrollStudentId.value = String(data.students[0]!.value);
-        } else {
-            enrollStudentId.value = '0';
-        }
+        // 不再默认选中第一个：必须由用户明确选择，避免误报错人
+        enrollStudentId.value = '0';
     } catch {
         enrollCandidates.value = [];
     }
@@ -310,6 +325,14 @@ watch(enrollSearch, (v) => {
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = setTimeout(() => fetchCandidates(v), 300);
 });
+
+/** 已选学员展示名（选中项不再回写输入框，避免污染搜索词） */
+const selectedStudentLabel = computed(
+    () =>
+        enrollCandidates.value.find(
+            (c) => String(c.value) === enrollStudentId.value,
+        )?.label ?? '',
+);
 
 const openEnroll = (intent: 'enroll' | 'trial') => {
     enrollIntent.value = intent;
@@ -886,9 +909,22 @@ const submitSubstitution = () => {
                         <TableRow v-if="roster.length === 0">
                             <TableCell
                                 :colspan="canManageOperations ? 6 : 5"
-                                class="h-24 text-center text-muted-foreground"
+                                class="p-0"
                             >
-                                暂无学员，点击右上角「报名」添加
+                                <Empty class="border-0 py-12">
+                                    <EmptyHeader>
+                                        <EmptyMedia
+                                            variant="icon"
+                                            class="bg-primary/10 text-primary"
+                                        >
+                                            <Users class="size-5" />
+                                        </EmptyMedia>
+                                        <EmptyTitle>暂无学员</EmptyTitle>
+                                        <EmptyDescription>
+                                            点击右上角「报名」添加学员进班
+                                        </EmptyDescription>
+                                    </EmptyHeader>
+                                </Empty>
                             </TableCell>
                         </TableRow>
                         <TableRow
@@ -1063,67 +1099,89 @@ const submitSubstitution = () => {
                 </DialogTitle>
             </DialogHeader>
             <div class="space-y-4">
-                <div class="grid gap-2">
-                    <Label for="enroll-search"
-                        >搜索学员（姓名 / 家长手机号）</Label
+                <Field data-invalid="false">
+                    <FieldLabel for="enroll-search"
+                        >搜索学员（姓名 / 家长手机号）</FieldLabel
                     >
-                    <Input
-                        id="enroll-search"
-                        v-model="enrollSearch"
-                        placeholder="输入至少 2 个字开始搜索"
-                    />
-                    <Select v-model="enrollStudentId">
-                        <SelectTrigger>
-                            <SelectValue
-                                :placeholder="
-                                    enrollCandidates.length === 0
-                                        ? '无匹配学员'
-                                        : '选择学员'
-                                "
-                            />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem
-                                v-for="c in enrollCandidates"
-                                :key="c.value"
-                                :value="String(c.value)"
+                    <FieldContent>
+                        <p
+                            v-if="selectedStudentLabel"
+                            class="text-xs text-muted-foreground"
+                        >
+                            已选：{{ selectedStudentLabel }}
+                        </p>
+                        <Combobox
+                            :model-value="enrollStudentId"
+                            :filter-function="() => 0"
+                            @update:model-value="
+                                (v) => {
+                                    enrollStudentId = String(v ?? '0');
+                                }
+                            "
+                        >
+                            <ComboboxAnchor class="w-full">
+                                <ComboboxInput
+                                    id="enroll-search"
+                                    v-model="enrollSearch"
+                                    :display-value="() => enrollSearch"
+                                    placeholder="输入至少 2 个字搜索，直接选择"
+                                    class="h-9"
+                                />
+                            </ComboboxAnchor>
+                            <ComboboxList
+                                class="w-[--reka-combobox-trigger-width]"
                             >
-                                {{ c.label
-                                }}{{ c.grade ? `（${c.grade}）` : '' }}
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
-                    <p
-                        v-if="enrollCandidates.length === 0"
-                        class="text-xs text-muted-foreground"
-                    >
-                        没有可报名学员（已在班内的不显示；新学员请先在学员管理建档）
-                    </p>
-                </div>
+                                <ComboboxViewport>
+                                    <ComboboxEmpty>
+                                        没有可报名学员（已在班内的不显示；新学员请先在学员管理建档）
+                                    </ComboboxEmpty>
+                                    <ComboboxItem
+                                        v-for="c in enrollCandidates"
+                                        :key="c.value"
+                                        :value="String(c.value)"
+                                    >
+                                        {{ c.label
+                                        }}{{ c.grade ? `（${c.grade}）` : '' }}
+                                    </ComboboxItem>
+                                </ComboboxViewport>
+                            </ComboboxList>
+                        </Combobox>
+                    </FieldContent>
+                </Field>
 
-                <div v-if="enrollIntent === 'trial'" class="grid gap-2">
-                    <Label for="trial-source">试听来源</Label>
-                    <Input
-                        id="trial-source"
-                        v-model="enrollTrialSource"
-                        placeholder="如：家长转介绍 / 大众点评 / 地推"
-                    />
-                </div>
+                <Field v-if="enrollIntent === 'trial'">
+                    <FieldLabel for="trial-source">试听来源</FieldLabel>
+                    <FieldContent>
+                        <Input
+                            id="trial-source"
+                            v-model="enrollTrialSource"
+                            placeholder="如：家长转介绍 / 大众点评 / 地推"
+                        />
+                    </FieldContent>
+                </Field>
 
-                <div class="grid gap-2">
-                    <Label for="due-date">缴费截止日（可空）</Label>
-                    <Input id="due-date" v-model="enrollDueDate" type="date" />
-                </div>
+                <Field>
+                    <FieldLabel for="due-date">缴费截止日（可空）</FieldLabel>
+                    <FieldContent>
+                        <Input
+                            id="due-date"
+                            v-model="enrollDueDate"
+                            type="date"
+                        />
+                    </FieldContent>
+                </Field>
 
-                <div class="grid gap-2">
-                    <Label for="enroll-remark">备注</Label>
-                    <Textarea
-                        id="enroll-remark"
-                        v-model="enrollRemark"
-                        rows="2"
-                        placeholder="报名备注"
-                    />
-                </div>
+                <Field>
+                    <FieldLabel for="enroll-remark">备注</FieldLabel>
+                    <FieldContent>
+                        <Textarea
+                            id="enroll-remark"
+                            v-model="enrollRemark"
+                            rows="2"
+                            placeholder="报名备注"
+                        />
+                    </FieldContent>
+                </Field>
             </div>
             <DialogFooter>
                 <Button variant="outline" @click="showEnrollDialog = false">
@@ -1190,20 +1248,41 @@ const submitSubstitution = () => {
             <div class="space-y-4">
                 <div class="grid gap-2">
                     <Label>目标班级</Label>
-                    <Select v-model="transferTarget">
-                        <SelectTrigger>
-                            <SelectValue placeholder="选择目标班级" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem
-                                v-for="t in transferTargets"
-                                :key="t.value"
-                                :value="String(t.value)"
-                            >
-                                {{ t.courseName }} · {{ t.label }}
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
+                    <Combobox
+                        :model-value="transferTarget"
+                        @update:model-value="
+                            transferTarget = String($event ?? '0')
+                        "
+                    >
+                        <ComboboxAnchor class="w-full">
+                            <ComboboxInput
+                                placeholder="选择目标班级"
+                                class="h-9"
+                                :display-value="
+                                    (v) => {
+                                        const hit = transferTargets.find(
+                                            (t) => String(t.value) === v,
+                                        );
+                                        return hit
+                                            ? `${hit.courseName} · ${hit.label}`
+                                            : '选择目标班级';
+                                    }
+                                "
+                            />
+                        </ComboboxAnchor>
+                        <ComboboxList class="w-[--reka-combobox-trigger-width]">
+                            <ComboboxViewport>
+                                <ComboboxEmpty> 无可选目标班级 </ComboboxEmpty>
+                                <ComboboxItem
+                                    v-for="t in transferTargets"
+                                    :key="t.value"
+                                    :value="String(t.value)"
+                                >
+                                    {{ t.courseName }} · {{ t.label }}
+                                </ComboboxItem>
+                            </ComboboxViewport>
+                        </ComboboxList>
+                    </Combobox>
                     <div
                         v-if="transferPreviewLoading"
                         class="text-xs text-muted-foreground"
@@ -1335,20 +1414,39 @@ const submitSubstitution = () => {
                 </div>
                 <div class="grid gap-2">
                     <Label>代课教师</Label>
-                    <Select v-model="substitutionTeacherId">
-                        <SelectTrigger>
-                            <SelectValue placeholder="选择教师" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem
-                                v-for="t in substituteTeachers"
-                                :key="t.value"
-                                :value="String(t.value)"
-                            >
-                                {{ t.label }}
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
+                    <Combobox
+                        :model-value="substitutionTeacherId"
+                        @update:model-value="
+                            substitutionTeacherId = String($event ?? '0')
+                        "
+                    >
+                        <ComboboxAnchor class="w-full">
+                            <ComboboxInput
+                                placeholder="选择教师"
+                                class="h-9"
+                                :display-value="
+                                    (v) => {
+                                        const hit = substituteTeachers.find(
+                                            (t) => String(t.value) === v,
+                                        );
+                                        return hit ? hit.label : '选择教师';
+                                    }
+                                "
+                            />
+                        </ComboboxAnchor>
+                        <ComboboxList class="w-[--reka-combobox-trigger-width]">
+                            <ComboboxViewport>
+                                <ComboboxEmpty>无可选教师</ComboboxEmpty>
+                                <ComboboxItem
+                                    v-for="t in substituteTeachers"
+                                    :key="t.value"
+                                    :value="String(t.value)"
+                                >
+                                    {{ t.label }}
+                                </ComboboxItem>
+                            </ComboboxViewport>
+                        </ComboboxList>
+                    </Combobox>
                 </div>
                 <div class="grid gap-2">
                     <Label for="substitution-note">备注</Label>

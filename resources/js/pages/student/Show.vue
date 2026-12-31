@@ -17,6 +17,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from '@/components/ui/empty';
+import {
     Table,
     TableBody,
     TableCell,
@@ -365,12 +373,20 @@ const profileRows = computed(() => [
                     </CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <p
-                        v-if="activeEnrollments.length === 0"
-                        class="py-6 text-center text-sm text-muted-foreground"
-                    >
-                        暂无在读班级
-                    </p>
+                    <Empty v-if="activeEnrollments.length === 0" class="py-6">
+                        <EmptyHeader>
+                            <EmptyMedia
+                                variant="icon"
+                                class="bg-primary/10 text-primary"
+                            >
+                                <BookOpen class="size-5" />
+                            </EmptyMedia>
+                            <EmptyTitle>暂无在读班级</EmptyTitle>
+                            <EmptyDescription>
+                                报名班级后在此查看
+                            </EmptyDescription>
+                        </EmptyHeader>
+                    </Empty>
                     <div v-else class="space-y-2">
                         <Link
                             v-for="enrollment in activeEnrollments"
@@ -414,12 +430,20 @@ const profileRows = computed(() => [
                 </CardTitle>
             </CardHeader>
             <CardContent class="p-0">
-                <div
-                    v-if="creditLedgers.length === 0"
-                    class="py-10 text-center text-sm text-muted-foreground"
-                >
-                    暂无课次流水
-                </div>
+                <Empty v-if="creditLedgers.length === 0" class="py-10">
+                    <EmptyHeader>
+                        <EmptyMedia
+                            variant="icon"
+                            class="bg-primary/10 text-primary"
+                        >
+                            <BookOpen class="size-5" />
+                        </EmptyMedia>
+                        <EmptyTitle>暂无课次流水</EmptyTitle>
+                        <EmptyDescription>
+                            缴费入账与上课扣减会记录在这里
+                        </EmptyDescription>
+                    </EmptyHeader>
+                </Empty>
                 <Table v-else>
                     <TableHeader>
                         <TableRow>
@@ -553,12 +577,20 @@ const profileRows = computed(() => [
                 </CardTitle>
             </CardHeader>
             <CardContent class="space-y-6">
-                <div
-                    v-if="examResults.length === 0"
-                    class="py-6 text-center text-sm text-muted-foreground"
-                >
-                    暂无成绩记录
-                </div>
+                <Empty v-if="examResults.length === 0" class="py-6">
+                    <EmptyHeader>
+                        <EmptyMedia
+                            variant="icon"
+                            class="bg-primary/10 text-primary"
+                        >
+                            <GraduationCap class="size-5" />
+                        </EmptyMedia>
+                        <EmptyTitle>暂无成绩记录</EmptyTitle>
+                        <EmptyDescription>
+                            考试成绩录入后在此展示趋势与明细
+                        </EmptyDescription>
+                    </EmptyHeader>
+                </Empty>
                 <template v-else>
                     <div class="h-56">
                         <Line :data="trendData" :options="trendOptions" />

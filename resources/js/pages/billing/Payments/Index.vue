@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { AlertTriangle, Plus } from '@lucide/vue';
+import { CreditCard, AlertTriangle, Plus } from '@lucide/vue';
 import { reactive } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -223,11 +231,21 @@ const applyFilter = (page = 1) => {
                     </TableHeader>
                     <TableBody>
                         <TableRow v-if="payments.data.length === 0">
-                            <TableCell
-                                colspan="7"
-                                class="h-24 text-center text-muted-foreground"
-                            >
-                                暂无缴费记录
+                            <TableCell colspan="7" class="p-0">
+                                <Empty class="border-0 py-12">
+                                    <EmptyHeader>
+                                        <EmptyMedia
+                                            variant="icon"
+                                            class="bg-primary/10 text-primary"
+                                        >
+                                            <CreditCard class="size-5" />
+                                        </EmptyMedia>
+                                        <EmptyTitle>暂无缴费记录</EmptyTitle>
+                                        <EmptyDescription>
+                                            缴费登记后在此展示
+                                        </EmptyDescription>
+                                    </EmptyHeader>
+                                </Empty>
                             </TableCell>
                         </TableRow>
                         <TableRow

@@ -3,6 +3,7 @@ import { CalendarX2 } from '@lucide/vue';
 import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import {
     Table,
     TableBody,
@@ -66,58 +67,61 @@ const cellClass = (status: string): string => {
                 尚未上过课
             </div>
 
-            <div v-else-if="expanded" class="overflow-x-auto rounded-md border">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead class="sticky left-0 bg-background">
-                                学员
-                            </TableHead>
-                            <TableHead
-                                v-for="d in dates"
-                                :key="d"
-                                class="whitespace-nowrap"
-                                :class="
-                                    suspendedDates.includes(d)
-                                        ? 'bg-muted/50 text-muted-foreground'
-                                        : ''
-                                "
-                            >
-                                {{ d.slice(5) }}
-                            </TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        <TableRow v-for="s in students" :key="s.studentId">
-                            <TableCell
-                                class="sticky left-0 bg-background font-medium"
-                            >
-                                {{ s.studentName }}
-                            </TableCell>
-                            <TableCell
-                                v-for="d in dates"
-                                :key="d"
-                                class="text-center text-xs"
-                                :class="
-                                    suspendedDates.includes(d)
-                                        ? 'bg-muted/40 text-muted-foreground'
-                                        : cellClass(
-                                              s.cells[d]?.status ?? 'none',
-                                          )
-                                "
-                            >
-                                <template v-if="suspendedDates.includes(d)">
-                                    <CalendarX2
-                                        class="mx-auto size-3.5 text-muted-foreground"
-                                    />
-                                </template>
-                                <template v-else>
-                                    {{ s.cells[d]?.label ?? '未点' }}
-                                </template>
-                            </TableCell>
-                        </TableRow>
-                    </TableBody>
-                </Table>
+            <div v-else-if="expanded" class="rounded-md border">
+                <ScrollArea class="w-full whitespace-nowrap">
+                    <ScrollBar orientation="horizontal" />
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead class="sticky left-0 bg-background">
+                                    学员
+                                </TableHead>
+                                <TableHead
+                                    v-for="d in dates"
+                                    :key="d"
+                                    class="whitespace-nowrap"
+                                    :class="
+                                        suspendedDates.includes(d)
+                                            ? 'bg-muted/50 text-muted-foreground'
+                                            : ''
+                                    "
+                                >
+                                    {{ d.slice(5) }}
+                                </TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            <TableRow v-for="s in students" :key="s.studentId">
+                                <TableCell
+                                    class="sticky left-0 bg-background font-medium"
+                                >
+                                    {{ s.studentName }}
+                                </TableCell>
+                                <TableCell
+                                    v-for="d in dates"
+                                    :key="d"
+                                    class="text-center text-xs"
+                                    :class="
+                                        suspendedDates.includes(d)
+                                            ? 'bg-muted/40 text-muted-foreground'
+                                            : cellClass(
+                                                  s.cells[d]?.status ?? 'none',
+                                              )
+                                    "
+                                >
+                                    <template v-if="suspendedDates.includes(d)">
+                                        <CalendarX2
+                                            class="mx-auto size-3.5 text-muted-foreground"
+                                        />
+                                    </template>
+                                    <template v-else>
+                                        {{ s.cells[d]?.label ?? '未点' }}
+                                    </template>
+                                </TableCell>
+                            </TableRow>
+                        </TableBody>
+                    </Table>
+                </ScrollArea>
             </div>
 
             <p
