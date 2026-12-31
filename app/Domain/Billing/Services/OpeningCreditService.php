@@ -16,7 +16,8 @@ use Illuminate\Validation\ValidationException;
  * 补录课次（老仓 StudentQueryService::storeOpeningCredit 移植到计费域）。
  *
  * 语义：记一笔已缴·购买课次（支付方式=课次结转），计入 already_covered、
- * 不计现金日报、不退现金；金额模式按单价向下取整折课次，余数留痕备注。
+ * 不计现金日报；补录是系统上线前的实收，金额计可退（2027-01-01 拍板）；
+ * 金额模式按单价向下取整折课次，余数留痕备注。
  */
 class OpeningCreditService
 {
