@@ -24,13 +24,9 @@ import type { BreadcrumbItem } from '@/types';
 
 interface OperationLogEntry {
     id: number;
-    module: string;
     module_label: string;
-    action: string;
     action_label: string;
     description: string;
-    model_type: string | null;
-    model_id: number | null;
     old_values: Record<string, unknown> | null;
     new_values: Record<string, unknown> | null;
     created_at: string;
@@ -91,6 +87,7 @@ const applyFilter = (page = 1) => {
 };
 
 // 常见日志字段中文名（未命中回退原字段名）
+// 常见日志字段中文名（未命中回退原字段名）
 const fieldLabels: Record<string, string> = {
     name: '名称',
     status: '状态',
@@ -110,19 +107,43 @@ const fieldLabels: Record<string, string> = {
     drop_reason: '退班原因',
     course_finish_balances: '结课余额',
     student_finish_reports: '学员结课快照',
+    payment_status: '缴费状态',
+    status_value: '状态',
 };
 
+// 枚举原值 → 中文（日志里最常见的状态字串）
+const enumLabels: Record<string, string> = {
+    active: '在读',
+    finished: '已结课',
+    dropped: '已退班',
+    trial: '试听',
+    pending_payment: '待缴费',
+    paid: '已缴费',
+    overdue: '欠费',
+    present: '出勤',
+    leave: '请假',
+    makeup: '补课',
+};
+
+// 无信息量字段直接过滤：id（内部主键）、值为空/null 的项
+const isNoise = (key: string, value: unknown): boolean =>
+    key === 'id' ||
+    key.endsWith('_id') ||
+    key === 'created_at' ||
+    key === 'updated_at' ||
+    value === null ||
+    value === '' ||
+    value === '空';
+
 const fieldValue = (value: unknown): string => {
-    if (value === null || value === '') {
-        return '空';
-    }
-    if (typeof value === 'object') {
+    if (typeof value === 'object' && value !== null) {
         const obj = value as Record<string, unknown>;
         return Object.keys(obj).length > 0
             ? `${Object.keys(obj).length} 项`
             : '空';
     }
-    return String(value);
+    const str = String(value);
+    return enumLabels[str] ?? str;
 };
 
 const formatValues = (values: Record<string, unknown> | null): string => {
@@ -130,13 +151,15 @@ const formatValues = (values: Record<string, unknown> | null): string => {
         return '—';
     }
 
-    return Object.entries(values)
-        .slice(0, 6)
+    const parts = Object.entries(values)
+        .filter(([key, value]) => !isNoise(key, value))
+        .slice(0, 8)
         .map(
             ([key, value]) =>
                 `${fieldLabels[key] ?? key}: ${fieldValue(value)}`,
-        )
-        .join(' · ');
+        );
+
+    return parts.length > 0 ? parts.join(' · ') : '—';
 };
 </script>
 
@@ -281,7 +304,7 @@ const formatValues = (values: Record<string, unknown> | null): string => {
                                 {{ log.description }}
                             </TableCell>
                             <TableCell
-                                class="max-w-80 truncate text-xs text-muted-foreground"
+                                class="max-w-96 text-xs whitespace-normal text-muted-foreground"
                             >
                                 <div v-if="log.old_values">
                                     旧：{{ formatValues(log.old_values) }}

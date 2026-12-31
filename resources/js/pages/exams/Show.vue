@@ -7,6 +7,7 @@ import {
     ChevronDown,
     ChevronLeft,
     ChevronRight,
+    ArrowLeft,
     FileText,
     List,
     Pencil,
@@ -312,6 +313,11 @@ const getTrendClass = (trend: string | null): string => {
                 </p>
             </div>
             <div class="flex gap-2">
+                <Link href="/admin/exams">
+                    <Button variant="outline" size="sm" class="gap-1">
+                        <ArrowLeft class="size-4" /> 返回考试列表
+                    </Button>
+                </Link>
                 <Link :href="`/admin/exams/${exam.id}/edit`">
                     <Button variant="outline" size="sm">
                         <Pencil class="mr-2 h-4 w-4" />

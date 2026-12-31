@@ -594,17 +594,14 @@ const submitSubstitution = () => {
             title="操作失败"
         />
 
-        <!-- 头部：班级信息 -->
-        <div class="flex items-center justify-between">
-            <Button
-                variant="ghost"
-                size="sm"
-                class="-ml-2 gap-1"
-                @click="router.get('/admin/classes')"
-            >
-                <ArrowLeft class="size-4" /> 返回班级列表
-            </Button>
-            <div class="flex gap-2">
+        <!-- 头部：操作栏 -->
+        <div class="flex items-center justify-end">
+            <div class="flex flex-wrap gap-2">
+                <Link href="/admin/classes">
+                    <Button variant="outline" size="sm" class="gap-1">
+                        <ArrowLeft class="size-4" /> 返回班级列表
+                    </Button>
+                </Link>
                 <Button
                     v-if="courseClass.status === 'active'"
                     variant="outline"

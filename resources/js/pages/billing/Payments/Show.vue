@@ -84,7 +84,7 @@ const submitRefund = (payload: {
                     退费
                 </Button>
                 <Link href="/admin/billing/payments">
-                    <Button variant="outline" class="gap-1">
+                    <Button variant="outline" size="sm" class="gap-1">
                         <ArrowLeft class="size-4" /> 返回列表
                     </Button>
                 </Link>
