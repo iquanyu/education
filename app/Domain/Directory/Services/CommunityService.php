@@ -55,4 +55,18 @@ class CommunityService
             'remark' => ['nullable', 'string'],
         ];
     }
+
+    /**
+     * 验证字段中文名——小区的 name 是小区名称，不能落回全局「姓名」翻译。
+     *
+     * @return array<string, string>
+     */
+    public static function attributes(): array
+    {
+        return [
+            'name' => '小区名称',
+            'address' => '地址',
+            'remark' => '备注',
+        ];
+    }
 }

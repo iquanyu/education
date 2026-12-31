@@ -26,11 +26,24 @@ class SkillCategoryController extends Controller
         ];
     }
 
+    /**
+     * 验证字段中文名——分类的 name 是分类名称，不能落回全局「姓名」翻译。
+     *
+     * @return array<string, string>
+     */
+    public static function attributes(): array
+    {
+        return [
+            'name' => '分类名称',
+            'sort' => '排序',
+        ];
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $this->authorize('create', ExamSkillCategory::class);
 
-        $validated = Validator::validate($request->all(), self::rules());
+        $validated = Validator::validate($request->all(), self::rules(), [], self::attributes());
         $validated['sort'] = (int) ($validated['sort'] ?? 0);
 
         $category = ExamSkillCategory::query()->create($validated);
@@ -49,7 +62,7 @@ class SkillCategoryController extends Controller
     {
         $this->authorize('update', $skillCategory);
 
-        $validated = Validator::validate($request->all(), self::rules());
+        $validated = Validator::validate($request->all(), self::rules(), [], self::attributes());
         $validated['sort'] = (int) ($validated['sort'] ?? 0);
 
         $oldValues = $skillCategory->toArray();

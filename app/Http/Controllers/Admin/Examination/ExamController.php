@@ -59,6 +59,31 @@ class ExamController extends Controller
      *
      * @return array<string, mixed>
      */
+    /**
+     * 验证字段中文名——考试的 name 是考试名称，不能落回全局「姓名」翻译。
+     *
+     * @return array<string, string>
+     */
+    public static function attributes(): array
+    {
+        return [
+            'name' => '考试名称',
+            'exam_date' => '考试日期',
+            'exam_type' => '考试类型',
+            'essay_topics' => '作文题目',
+            'essay_topics.*.school_id' => '学校',
+            'essay_topics.*.grade' => '年级',
+            'essay_topics.*.topic' => '作文题目',
+            'skill_items_by_grade' => '技能知识点',
+        ];
+    }
+
+    /**
+     * 成绩录入校验规则（老仓 StoreExamResultRequest 移植；score>total 在
+     * validateResults 里逐行比对）。
+     *
+     * @return array<string, mixed>
+     */
     public static function resultRules(): array
     {
         return [
@@ -230,7 +255,7 @@ class ExamController extends Controller
      */
     protected function validateExam(Request $request, ?int $ignoreExamId = null): array
     {
-        $validated = Validator::validate($request->all(), self::rules($ignoreExamId));
+        $validated = Validator::validate($request->all(), self::rules($ignoreExamId), [], self::attributes());
 
         $validator = Validator::make($validated, []);
 

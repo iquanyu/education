@@ -92,6 +92,7 @@ const props = defineProps<{
         course_id: number;
         course_name: string;
         lesson_credit: number;
+        has_active: boolean;
     }[];
     creditLedgers: {
         id: number;
@@ -120,8 +121,14 @@ const activeEnrollments = computed(() =>
 const pastEnrollments = computed(() =>
     props.enrollments.filter((e) => e.status_value !== 'active'),
 );
+// 在读课次 vs 结课后余额分开统计：结课学员的余额是待处置资产
+// （可退费/结转新班），混进「剩余课次」会误读为还能继续上课
+const activeCredits = computed(() => props.credits.filter((c) => c.has_active));
+const finishedCredits = computed(() =>
+    props.credits.filter((c) => !c.has_active),
+);
 const totalCredit = computed(() =>
-    props.credits.reduce((sum, c) => sum + c.lesson_credit, 0),
+    activeCredits.value.reduce((sum, c) => sum + c.lesson_credit, 0),
 );
 
 // 与后端 LedgerType 枚举一一对应（app/Domain/Billing/Data/LedgerType.php）
@@ -305,11 +312,11 @@ const profileRows = computed(() => [
                     </span>
                 </p>
                 <p
-                    v-if="credits.length > 0"
+                    v-if="activeCredits.length > 0"
                     class="mt-0.5 truncate text-xs text-muted-foreground"
                 >
                     <span
-                        v-for="(credit, index) in credits"
+                        v-for="(credit, index) in activeCredits"
                         :key="credit.course_id"
                     >
                         {{ index > 0 ? ' · ' : '' }}{{ credit.course_name }}
@@ -319,6 +326,30 @@ const profileRows = computed(() => [
                             "
                             >{{ credit.lesson_credit }}</span
                         >
+                    </span>
+                </p>
+                <p
+                    v-if="
+                        activeCredits.length === 0 && finishedCredits.length > 0
+                    "
+                    class="mt-0.5 truncate text-xs text-muted-foreground"
+                >
+                    在读课程暂无余额
+                </p>
+                <p
+                    v-if="finishedCredits.length > 0"
+                    class="mt-1 truncate text-xs text-muted-foreground"
+                >
+                    结课后余额：
+                    <span
+                        v-for="(credit, index) in finishedCredits"
+                        :key="credit.course_id"
+                    >
+                        {{ index > 0 ? ' · ' : '' }}{{ credit.course_name }}
+                        {{ credit.lesson_credit }} 节
+                    </span>
+                    <span class="text-muted-foreground/80">
+                        （待退费或结转新班）
                     </span>
                 </p>
             </div>

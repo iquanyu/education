@@ -99,4 +99,28 @@ class CourseService
             'remark' => ['nullable', 'string', 'max:2000'],
         ];
     }
+
+    /**
+     * 验证字段中文名——课程表单的 name 是课程名称，不能落回全局「姓名」翻译。
+     *
+     * @return array<string, string>
+     */
+    public static function attributes(): array
+    {
+        return [
+            'name' => '课程名称',
+            'description' => '课程简介',
+            'course_type' => '课程类型',
+            'grade_type' => '年级类型',
+            'grade' => '年级',
+            'total_lessons' => '总课次',
+            'lesson_duration' => '单次时长',
+            'lesson_price' => '单次课价',
+            'total_price' => '课程总价',
+            'is_enrollable' => '允许报名',
+            'start_date' => '开始日期',
+            'end_date' => '结束日期',
+            'remark' => '备注',
+        ];
+    }
 }

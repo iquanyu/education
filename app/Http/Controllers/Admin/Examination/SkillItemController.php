@@ -137,6 +137,11 @@ class SkillItemController extends Controller
         return Validator::validate($request->all(), self::rules($ignoreItemId), [
             'name.unique' => '同一分类下已有同名知识点',
             'grades.*.in' => '关联年级无效',
+        ], [
+            'name' => '知识点名称',
+            'exam_skill_category_id' => '所属分类',
+            'sort' => '排序',
+            'grades' => '关联年级',
         ]);
     }
 }

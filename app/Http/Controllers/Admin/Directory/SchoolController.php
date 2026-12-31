@@ -32,7 +32,7 @@ class SchoolController extends Controller
     {
         $this->authorize('create', School::class);
 
-        $validated = $request->validate(SchoolService::rules());
+        $validated = $request->validate(SchoolService::rules(), [], SchoolService::attributes());
 
         $this->service->create($validated);
 
@@ -43,7 +43,7 @@ class SchoolController extends Controller
     {
         $this->authorize('update', $school);
 
-        $validated = $request->validate(SchoolService::rules($school->id));
+        $validated = $request->validate(SchoolService::rules($school->id), [], SchoolService::attributes());
 
         $this->service->update($school, $validated);
 

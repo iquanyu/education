@@ -102,6 +102,42 @@ test('停止招生课程不能建新班', function () {
     expect(CourseClass::query()->exists())->toBeFalse();
 });
 
+test('零课次班级拒建：无日期手选模式（老仓零课次守卫回归）', function () {
+    $course = Course::create(['name' => '数学思维', 'is_enrollable' => true]);
+
+    $this->actingAs($this->admin)
+        ->post('/admin/classes', [
+            'course_id' => $course->id,
+            'teacher_id' => $this->teacher->id,
+            'name' => '无排期班',
+            'start_time' => '09:00',
+            'end_time' => '10:30',
+            'max_students' => 12,
+        ])->assertSessionHasErrors('class_dates');
+
+    expect(CourseClass::query()->exists())->toBeFalse();
+});
+
+test('零课次班级拒建：周几生成模式规则吞尽全部日期', function () {
+    $course = Course::create(['name' => '数学思维', 'is_enrollable' => true]);
+
+    $this->actingAs($this->admin)
+        ->post('/admin/classes', [
+            'course_id' => $course->id,
+            'teacher_id' => $this->teacher->id,
+            'name' => '生成零日期班',
+            'start_time' => '09:00',
+            'end_time' => '10:30',
+            'max_students' => 12,
+            'weekdays' => [6],
+            'start_from' => '2026-12-28',
+            'excluded_dates' => ['2027-01-02', '2027-01-09'],
+            'weeks' => 1,
+        ])->assertSessionHasErrors('class_dates');
+
+    expect(CourseClass::query()->exists())->toBeFalse();
+});
+
 test('编辑班级不受课程目录开关影响（停止招生照常交付）', function () {
     $course = Course::create(['name' => '停招课', 'is_enrollable' => false]);
     $class = CourseClass::create([

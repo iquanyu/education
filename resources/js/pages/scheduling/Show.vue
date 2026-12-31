@@ -303,6 +303,9 @@ const enrollTrialSource = ref('');
 const enrollDueDate = ref('');
 const enrollRemark = ref('');
 const enrollProcessing = ref(false);
+// 试听来源校验错误（前端拦截 + 后端 422 双来源）；其他后端校验（如已在班内）走通用错误
+const enrollTrialError = ref('');
+const enrollGeneralError = ref('');
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 const fetchCandidates = async (search: string) => {
@@ -327,6 +330,11 @@ watch(enrollSearch, (v) => {
     searchTimer = setTimeout(() => fetchCandidates(v), 300);
 });
 
+// 用户补填来源时即时清错，不留残红
+watch(enrollTrialSource, () => {
+    if (enrollTrialError.value) enrollTrialError.value = '';
+});
+
 /** 已选学员展示名（选中项不再回写输入框，避免污染搜索词） */
 const selectedStudentLabel = computed(
     () =>
@@ -342,6 +350,8 @@ const openEnroll = (intent: 'enroll' | 'trial') => {
     enrollTrialSource.value = '';
     enrollDueDate.value = '';
     enrollRemark.value = '';
+    enrollTrialError.value = '';
+    enrollGeneralError.value = '';
     enrollCandidates.value = [];
     fetchCandidates('');
     showEnrollDialog.value = true;
@@ -349,6 +359,15 @@ const openEnroll = (intent: 'enroll' | 'trial') => {
 
 const submitEnroll = () => {
     if (enrollStudentId.value === '0') return;
+    enrollGeneralError.value = '';
+
+    // 前端先拦：试听缺来源不发请求，422 不再只在 console
+    if (enrollIntent.value === 'trial' && !enrollTrialSource.value.trim()) {
+        enrollTrialError.value =
+            '请填写试听来源，便于后续转化跟进（如：家长转介绍 / 大众点评 / 地推）';
+        return;
+    }
+    enrollTrialError.value = '';
     enrollProcessing.value = true;
 
     router.post(
@@ -368,6 +387,13 @@ const submitEnroll = () => {
             },
             onSuccess: () => {
                 showEnrollDialog.value = false;
+            },
+            onError: (errors) => {
+                const e = errors as Record<string, string>;
+                enrollTrialError.value = e.trial_source ?? '';
+                enrollGeneralError.value = e.trial_source
+                    ? ''
+                    : (Object.values(e)[0] ?? '提交失败，请检查填写内容');
             },
         },
     );
@@ -1153,7 +1179,10 @@ const submitSubstitution = () => {
                     </FieldContent>
                 </Field>
 
-                <Field v-if="enrollIntent === 'trial'">
+                <Field
+                    v-if="enrollIntent === 'trial'"
+                    :data-invalid="enrollTrialError ? 'true' : 'false'"
+                >
                     <FieldLabel for="trial-source">试听来源</FieldLabel>
                     <FieldContent>
                         <Input
@@ -1161,6 +1190,9 @@ const submitSubstitution = () => {
                             v-model="enrollTrialSource"
                             placeholder="如：家长转介绍 / 大众点评 / 地推"
                         />
+                        <FieldError v-if="enrollTrialError">{{
+                            enrollTrialError
+                        }}</FieldError>
                     </FieldContent>
                 </Field>
 
@@ -1187,6 +1219,13 @@ const submitSubstitution = () => {
                     </FieldContent>
                 </Field>
             </div>
+            <p
+                v-if="enrollGeneralError"
+                class="text-sm font-normal text-destructive"
+                role="alert"
+            >
+                {{ enrollGeneralError }}
+            </p>
             <DialogFooter>
                 <Button variant="outline" @click="showEnrollDialog = false">
                     取消

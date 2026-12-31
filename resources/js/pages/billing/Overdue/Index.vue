@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import {
     AlertTriangle,
+    Banknote,
     BellRing,
     CalendarClock,
     ClipboardCopy,
@@ -363,6 +364,13 @@ const copyClipboardText = async (row: OverdueEntry) => {
                                     </span>
                                 </div>
                                 <div class="flex gap-1">
+                                    <Link
+                                        :href="`/admin/billing/payments/create?student_id=${row.student_id}&course_class_id=${row.class_id}`"
+                                    >
+                                        <Button size="sm" title="去缴费">
+                                            <Banknote class="h-4 w-4" />
+                                        </Button>
+                                    </Link>
                                     <Button
                                         variant="outline"
                                         size="sm"

@@ -59,4 +59,22 @@ class ClassroomService
             'status' => ['required', 'in:available,in_use,maintenance'],
         ];
     }
+
+    /**
+     * 验证字段中文名——教室的 name 是教室名称，不能落回全局「姓名」翻译。
+     *
+     * @return array<string, string>
+     */
+    public static function attributes(): array
+    {
+        return [
+            'name' => '教室名称',
+            'building' => '楼栋',
+            'floor' => '楼层',
+            'capacity' => '容纳人数',
+            'facilities' => '设施',
+            'remark' => '备注',
+            'status' => '状态',
+        ];
+    }
 }

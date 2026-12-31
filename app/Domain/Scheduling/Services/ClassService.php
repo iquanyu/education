@@ -46,6 +46,7 @@ class ClassService
             }
 
             $dates = $this->resolveDates($data);
+            $this->assertDatesPresent($data, $dates);
             $this->conflicts->assertNoConflicts($data, $dates);
 
             return CourseClass::create([
@@ -79,6 +80,7 @@ class ClassService
             $data['course_id'] = $class->course_id;
 
             $dates = $this->resolveDates($data);
+            $this->assertDatesPresent($data, $dates);
             $this->conflicts->assertNoConflicts($data, $dates, $class->id);
 
             $class->update($this->classAttributes($data, $dates));
@@ -131,6 +133,26 @@ class ClassService
     }
 
     /**
+     * 零课次守卫（老仓 ClassPersistenceService/ClassRescheduleService 口径）：
+     * 无排课日期的班级无法点名/计费/结课，创建与编辑一律阻断。
+     *
+     * @param  array<string, mixed>  $data
+     * @param  list<string>  $dates
+     */
+    private function assertDatesPresent(array $data, array $dates): void
+    {
+        if ($dates !== []) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'class_dates' => empty($data['weekdays'])
+                ? '请至少选择一个上课日期'
+                : '按当前规则无法生成上课日期，请检查排除日与目标课次',
+        ]);
+    }
+
+    /**
      * 解析上课日期：周几生成 + 手选加 date + 排除日。
      *
      * @param  array<string, mixed>  $data
@@ -179,6 +201,34 @@ class ClassService
             'excluded_dates' => ['nullable', 'array'],
             'excluded_dates.*' => ['date'],
             'remark' => ['nullable', 'string', 'max:2000'],
+        ];
+    }
+
+    /**
+     * 验证字段中文名——班级表单的 name 是班级名称，不能落回全局「姓名」翻译。
+     *
+     * @return array<string, string>
+     */
+    public static function attributes(): array
+    {
+        return [
+            'course_id' => '课程',
+            'teacher_id' => '教师',
+            'name' => '班级名称',
+            'classroom_id' => '教室',
+            'start_time' => '上课时间',
+            'end_time' => '下课时间',
+            'max_students' => '班级容量',
+            'weekdays' => '上课日',
+            'weekdays.*' => '上课日',
+            'start_from' => '排期起始日期',
+            'weeks' => '持续周数',
+            'target_lessons' => '目标课次',
+            'extra_dates' => '追加日期',
+            'extra_dates.*' => '追加日期',
+            'excluded_dates' => '排除日期',
+            'excluded_dates.*' => '排除日期',
+            'remark' => '备注',
         ];
     }
 }

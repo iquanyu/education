@@ -59,4 +59,20 @@ class SchoolService
             'remark' => ['nullable', 'string'],
         ];
     }
+
+    /**
+     * 验证字段中文名——学校的 name 是学校名称，不能落回全局「姓名」翻译。
+     *
+     * @return array<string, string>
+     */
+    public static function attributes(): array
+    {
+        return [
+            'name' => '学校名称',
+            'district' => '所属区域',
+            'address' => '地址',
+            'type' => '学校类型',
+            'remark' => '备注',
+        ];
+    }
 }

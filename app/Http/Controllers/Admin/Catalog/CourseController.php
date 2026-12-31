@@ -64,7 +64,7 @@ class CourseController extends Controller
     {
         $this->authorize('create', Course::class);
 
-        $validated = $request->validate(CourseService::rules());
+        $validated = $request->validate(CourseService::rules(), [], CourseService::attributes());
 
         $this->service->create($validated);
 
@@ -75,7 +75,7 @@ class CourseController extends Controller
     {
         $this->authorize('update', $course);
 
-        $validated = $request->validate(CourseService::rules());
+        $validated = $request->validate(CourseService::rules(), [], CourseService::attributes());
 
         $this->service->update($course, $validated);
 

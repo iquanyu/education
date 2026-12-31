@@ -32,7 +32,7 @@ class CommunityController extends Controller
     {
         $this->authorize('create', Community::class);
 
-        $validated = $request->validate(CommunityService::rules());
+        $validated = $request->validate(CommunityService::rules(), [], CommunityService::attributes());
 
         $this->service->create($validated);
 
@@ -43,7 +43,7 @@ class CommunityController extends Controller
     {
         $this->authorize('update', $community);
 
-        $validated = $request->validate(CommunityService::rules($community->id));
+        $validated = $request->validate(CommunityService::rules($community->id), [], CommunityService::attributes());
 
         $this->service->update($community, $validated);
 

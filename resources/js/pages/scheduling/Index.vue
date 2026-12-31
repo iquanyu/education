@@ -10,19 +10,13 @@ import {
     Trash2,
     Users,
 } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import Pagination from '@/components/Pagination.vue';
+import ResponsiveDialog from '@/components/ResponsiveDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import {
-    Dialog,
-    DialogContent,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -135,16 +129,16 @@ const form = useForm({
     remark: '',
 });
 
-// 排课冲突错误挂在 class_dates 键上（后端 ScheduleConflictService），
-// 但该字段不由表单提交（由 weekdays 生成），需按键取值桥接展示。
-const scheduleConflictError = computed(
-    () => (form.errors as Record<string, string>).class_dates || '',
-);
+// 排课冲突/零课次错误挂在 class_dates 键上（后端 ScheduleConflictService 与
+// ClassService 零课次守卫），但该字段不由表单提交（由 weekdays 生成），
+// 用本地 ref 接住 onError 桥接展示。
+const classDatesError = ref('');
 
 const openCreate = () => {
     editing.value = null;
     form.reset();
     form.clearErrors();
+    classDatesError.value = '';
     form.start_time = '09:00';
     form.end_time = '10:30';
     form.max_students = 12;
@@ -156,6 +150,7 @@ const openEdit = (cls: ClassRow) => {
     editing.value = cls;
     form.reset();
     form.clearErrors();
+    classDatesError.value = '';
     form.course_id = cls.courseId;
     form.teacher_id = cls.teacherId ?? '';
     form.name = cls.name;
@@ -176,11 +171,16 @@ const toggleWeekday = (day: number) => {
 };
 
 const submit = () => {
+    classDatesError.value = '';
     if (editing.value) {
         form.put(`/admin/classes/${editing.value.id}`, {
             onSuccess: () => {
                 showDialog.value = false;
                 form.reset();
+            },
+            onError: (errors) => {
+                classDatesError.value =
+                    (errors as Record<string, string>).class_dates ?? '';
             },
         });
     } else {
@@ -188,6 +188,10 @@ const submit = () => {
             onSuccess: () => {
                 showDialog.value = false;
                 form.reset();
+            },
+            onError: (errors) => {
+                classDatesError.value =
+                    (errors as Record<string, string>).class_dates ?? '';
             },
         });
     }
@@ -458,206 +462,227 @@ watch([search, statusFilter, courseFilter], () => {
             </CardContent>
         </Card>
 
-        <Dialog v-model:open="showDialog">
-            <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-xl">
-                <DialogHeader>
-                    <DialogTitle>
-                        {{ editing ? '编辑班级' : '新建班级' }}
-                    </DialogTitle>
-                </DialogHeader>
-                <form class="grid gap-4 py-4" @submit.prevent="submit">
-                    <div class="grid grid-cols-2 gap-4">
-                        <div class="grid gap-2">
-                            <Label>课程</Label>
-                            <Select
-                                v-model="form.course_id"
-                                :disabled="!!editing"
-                            >
-                                <SelectTrigger>
-                                    <SelectValue placeholder="选择课程" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem
-                                        v-for="c in courses"
-                                        :key="c.value"
-                                        :value="String(c.value)"
-                                    >
-                                        {{ c.label }}
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                            <p
-                                v-if="form.errors.course_id"
-                                class="text-xs text-destructive"
-                            >
-                                {{ form.errors.course_id }}
-                            </p>
-                        </div>
-                        <div class="grid gap-2">
-                            <Label for="name">班级名称</Label>
-                            <Input
-                                id="name"
-                                v-model="form.name"
-                                placeholder="如：周六上午1班"
-                                required
-                            />
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-4">
-                        <div class="grid gap-2">
-                            <Label>授课教师</Label>
-                            <Select v-model="form.teacher_id">
-                                <SelectTrigger>
-                                    <SelectValue placeholder="选择教师" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="">待定</SelectItem>
-                                    <SelectItem
-                                        v-for="t in teachers"
-                                        :key="t.value"
-                                        :value="String(t.value)"
-                                    >
-                                        {{ t.label }}
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div class="grid gap-2">
-                            <Label>教室</Label>
-                            <Select v-model="form.classroom_id">
-                                <SelectTrigger>
-                                    <SelectValue placeholder="选择教室" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="">暂不指定</SelectItem>
-                                    <SelectItem
-                                        v-for="c in classrooms"
-                                        :key="c.value"
-                                        :value="String(c.value)"
-                                    >
-                                        {{ c.label }}（{{ c.capacity }}人）
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-3 gap-4">
-                        <div class="grid gap-2">
-                            <Label for="start_time">开始时间</Label>
-                            <Input
-                                id="start_time"
-                                v-model="form.start_time"
-                                type="time"
-                                required
-                            />
-                        </div>
-                        <div class="grid gap-2">
-                            <Label for="end_time">结束时间</Label>
-                            <Input
-                                id="end_time"
-                                v-model="form.end_time"
-                                type="time"
-                                required
-                            />
-                        </div>
-                        <div class="grid gap-2">
-                            <Label for="max_students">人数上限</Label>
-                            <Input
-                                id="max_students"
-                                v-model.number="form.max_students"
-                                type="number"
-                                min="0"
-                                required
-                            />
-                            <p class="text-xs text-muted-foreground">
-                                0 = 不限
-                            </p>
-                        </div>
-                    </div>
-
-                    <div
-                        v-if="!editing"
-                        class="space-y-3 rounded-lg border p-4"
-                    >
-                        <div class="text-sm font-medium">排课（周几重复）</div>
-                        <div class="flex flex-wrap gap-2">
-                            <Button
-                                v-for="d in weekdayOptions"
-                                :key="d.value"
-                                type="button"
-                                :variant="
-                                    form.weekdays.includes(d.value)
-                                        ? 'default'
-                                        : 'outline'
-                                "
-                                size="sm"
-                                class="min-w-10"
-                                @click="toggleWeekday(d.value)"
-                            >
-                                {{ d.label }}
-                            </Button>
-                        </div>
-                        <div class="grid grid-cols-3 gap-4">
-                            <div class="grid gap-2">
-                                <Label for="start_from">起始日期</Label>
-                                <Input
-                                    id="start_from"
-                                    v-model="form.start_from"
-                                    type="date"
-                                />
-                            </div>
-                            <div class="grid gap-2">
-                                <Label for="weeks">持续周数</Label>
-                                <Input
-                                    id="weeks"
-                                    v-model.number="form.weeks"
-                                    type="number"
-                                    min="1"
-                                    max="52"
-                                />
-                            </div>
-                            <div class="grid gap-2">
-                                <Label for="target_lessons">目标课次</Label>
-                                <Input
-                                    id="target_lessons"
-                                    v-model="form.target_lessons"
-                                    type="number"
-                                    min="1"
-                                    placeholder="优先于周数"
-                                />
-                            </div>
-                        </div>
+        <ResponsiveDialog
+            v-model:open="showDialog"
+            :title="editing ? '编辑班级' : '新建班级'"
+            content-class="sm:max-w-xl"
+        >
+            <form class="grid gap-4 py-4" @submit.prevent="submit">
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="grid gap-2">
+                        <Label>课程</Label>
+                        <Select v-model="form.course_id" :disabled="!!editing">
+                            <SelectTrigger>
+                                <SelectValue placeholder="选择课程" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem
+                                    v-for="c in courses"
+                                    :key="c.value"
+                                    :value="String(c.value)"
+                                >
+                                    {{ c.label }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
                         <p
-                            v-if="scheduleConflictError"
+                            v-if="form.errors.course_id"
                             class="text-xs text-destructive"
                         >
-                            {{ scheduleConflictError }}
+                            {{ form.errors.course_id }}
                         </p>
                     </div>
-
                     <div class="grid gap-2">
-                        <Label for="remark">备注</Label>
-                        <Textarea
-                            id="remark"
-                            v-model="form.remark"
-                            placeholder="内部备注"
-                            rows="2"
+                        <Label for="name">班级名称</Label>
+                        <Input
+                            id="name"
+                            v-model="form.name"
+                            placeholder="如：周六上午1班"
+                            required
                         />
                     </div>
+                </div>
 
-                    <DialogFooter>
-                        <Button variant="outline" @click="showDialog = false">
-                            取消
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="grid gap-2">
+                        <Label>授课教师</Label>
+                        <!-- Reka Select 不允许空字符串 value 的 SelectItem（渲染抛
+                             异常打断组件更新，错误只在 console），用 none 哨兵值 -->
+                        <Select
+                            :model-value="
+                                form.teacher_id === ''
+                                    ? 'none'
+                                    : String(form.teacher_id)
+                            "
+                            @update:model-value="
+                                (v: unknown) => {
+                                    form.teacher_id =
+                                        v == null || v === 'none'
+                                            ? ''
+                                            : String(v);
+                                }
+                            "
+                        >
+                            <SelectTrigger>
+                                <SelectValue placeholder="选择教师" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="none">待定</SelectItem>
+                                <SelectItem
+                                    v-for="t in teachers"
+                                    :key="t.value"
+                                    :value="String(t.value)"
+                                >
+                                    {{ t.label }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div class="grid gap-2">
+                        <Label>教室</Label>
+                        <Select
+                            :model-value="
+                                form.classroom_id === ''
+                                    ? 'none'
+                                    : String(form.classroom_id)
+                            "
+                            @update:model-value="
+                                (v: unknown) => {
+                                    form.classroom_id =
+                                        v == null || v === 'none'
+                                            ? ''
+                                            : String(v);
+                                }
+                            "
+                        >
+                            <SelectTrigger>
+                                <SelectValue placeholder="选择教室" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="none">暂不指定</SelectItem>
+                                <SelectItem
+                                    v-for="c in classrooms"
+                                    :key="c.value"
+                                    :value="String(c.value)"
+                                >
+                                    {{ c.label }}（{{ c.capacity }}人）
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-4">
+                    <div class="grid gap-2">
+                        <Label for="start_time">开始时间</Label>
+                        <Input
+                            id="start_time"
+                            v-model="form.start_time"
+                            type="time"
+                            required
+                        />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label for="end_time">结束时间</Label>
+                        <Input
+                            id="end_time"
+                            v-model="form.end_time"
+                            type="time"
+                            required
+                        />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label for="max_students">人数上限</Label>
+                        <Input
+                            id="max_students"
+                            v-model.number="form.max_students"
+                            type="number"
+                            min="0"
+                            required
+                        />
+                        <p class="text-xs text-muted-foreground">0 = 不限</p>
+                    </div>
+                </div>
+
+                <div v-if="!editing" class="space-y-3 rounded-lg border p-4">
+                    <div class="text-sm font-medium">排课（周几重复）</div>
+                    <div class="flex flex-wrap gap-2">
+                        <Button
+                            v-for="d in weekdayOptions"
+                            :key="d.value"
+                            type="button"
+                            :variant="
+                                form.weekdays.includes(d.value)
+                                    ? 'default'
+                                    : 'outline'
+                            "
+                            size="sm"
+                            class="min-w-10"
+                            @click="toggleWeekday(d.value)"
+                        >
+                            {{ d.label }}
                         </Button>
-                        <Button :disabled="form.processing" @click="submit">
-                            {{ editing ? '保存修改' : '创建班级' }}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+                    </div>
+                    <div class="grid grid-cols-3 gap-4">
+                        <div class="grid gap-2">
+                            <Label for="start_from">起始日期</Label>
+                            <Input
+                                id="start_from"
+                                v-model="form.start_from"
+                                type="date"
+                            />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="weeks">持续周数</Label>
+                            <Input
+                                id="weeks"
+                                v-model.number="form.weeks"
+                                type="number"
+                                min="1"
+                                max="52"
+                            />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="target_lessons">目标课次</Label>
+                            <Input
+                                id="target_lessons"
+                                v-model="form.target_lessons"
+                                type="number"
+                                min="1"
+                                placeholder="优先于周数"
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid gap-2">
+                    <Label for="remark">备注</Label>
+                    <Textarea
+                        id="remark"
+                        v-model="form.remark"
+                        placeholder="内部备注"
+                        rows="2"
+                    />
+                </div>
+
+                <p
+                    v-if="classDatesError"
+                    class="text-xs text-destructive"
+                    role="alert"
+                >
+                    {{ classDatesError }}
+                </p>
+
+                <div class="flex justify-end gap-2">
+                    <Button variant="outline" @click="showDialog = false">
+                        取消
+                    </Button>
+                    <Button :disabled="form.processing" @click="submit">
+                        {{ editing ? '保存修改' : '创建班级' }}
+                    </Button>
+                </div>
+            </form>
+        </ResponsiveDialog>
 
         <ConfirmDialog
             v-model:open="showDeleteDialog"

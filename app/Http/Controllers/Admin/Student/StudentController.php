@@ -74,7 +74,8 @@ class StudentController extends Controller
             ->get(['enrollments.id', 'enrollments.course_class_id', 'enrollments.payment_status', 'enrollments.status', 'enrollments.enrolled_at', 'enrollments.dropped_at', 'course_classes.name as class_name', 'courses.name as course_name'])
             ->all();
 
-        // 各课程剩余课次 + 近期课次流水
+        // 各课程剩余课次 + 近期课次流水（has_active 区分在读课次 vs 结课后余额：
+        // 无在读报名的正余额是结课待处置资产，不能混进「剩余课次」）
         $credits = StudentCourseCredit::query()
             ->join('courses', 'courses.id', '=', 'student_course_credits.course_id')
             ->where('student_course_credits.student_id', $student->id)
@@ -83,6 +84,12 @@ class StudentController extends Controller
             ->orderBy('student_course_credits.course_id')
             ->toBase()
             ->get(['student_course_credits.course_id', 'student_course_credits.lesson_credit', 'courses.name as course_name'])
+            ->all();
+
+        $activeCourseIds = Enrollment::query()
+            ->where('student_id', $student->id)
+            ->where('status', EnrollmentStatus::Active)
+            ->pluck('course_id')
             ->all();
 
         $ledgers = StudentCreditLedger::query()
@@ -118,6 +125,7 @@ class StudentController extends Controller
                 'course_id' => (int) $row->course_id,
                 'course_name' => $row->course_name,
                 'lesson_credit' => (int) $row->lesson_credit,
+                'has_active' => in_array((int) $row->course_id, $activeCourseIds, true),
             ], $credits),
             'creditLedgers' => array_map(fn (object $row): array => [
                 'id' => (int) $row->id,
