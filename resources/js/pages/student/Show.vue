@@ -116,21 +116,15 @@ const totalCredit = computed(() =>
     props.credits.reduce((sum, c) => sum + c.lesson_credit, 0),
 );
 
+// 与后端 LedgerType 枚举一一对应（app/Domain/Billing/Data/LedgerType.php）
 const ledgerTypeLabels: Record<string, string> = {
-    purchase: '缴费入账',
-    attendance: '上课扣减',
-    makeup: '补课',
-    transfer: '转班结转',
-    refund: '退费扣回',
-    adjust: '人工调整',
     opening: '期初补录',
-    finish: '结课处置',
-};
-
-const ledgerTypeClass = (type: string): string => {
-    const delta =
-        props.creditLedgers.find((l) => l.type === type)?.lessons_delta ?? 0;
-    return delta >= 0 ? 'text-emerald-600' : 'text-red-600';
+    purchase: '缴费入账',
+    consume: '上课扣减',
+    adjust: '人工调整',
+    carry: '转班结转',
+    refund: '退费扣回',
+    expire: '过期核销',
 };
 
 const trendData = computed(() => ({
