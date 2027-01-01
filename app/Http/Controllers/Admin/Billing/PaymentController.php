@@ -124,9 +124,29 @@ class PaymentController extends Controller
             ? $this->discounts->calculateFromStudentDiscount($original, $studentDiscount, $list)
             : null;
 
+        // 组装成向导可选项（负 id 前端专用：个人优惠不落 payments.discount_rule_id）
+        $studentDiscountOption = null;
+
+        if ($studentDiscount !== null) {
+            $noteSuffix = $studentDiscount->discount_note !== null && $studentDiscount->discount_note !== ''
+                ? "（{$studentDiscount->discount_note}）"
+                : '';
+
+            $studentDiscountOption = [
+                'id' => -(int) $studentDiscount->id,
+                'name' => '学员个人优惠'.$noteSuffix,
+                'label' => DiscountService::describe($studentDiscount->discount_type, (float) $studentDiscount->discount_value),
+                'original_amount' => (float) $studentDiscountInfo['original_amount'],
+                'discount_amount' => (float) $studentDiscountInfo['discount_amount'],
+                'final_amount' => (float) $studentDiscountInfo['final_amount'],
+                'tax_base' => (string) $studentDiscountInfo['tax_base'],
+                'is_personal' => true,
+            ];
+        }
+
         return response()->json([
             'discounts' => $discounts,
-            'student_discount' => $studentDiscountInfo,
+            'student_discount' => $studentDiscountOption,
         ]);
     }
 

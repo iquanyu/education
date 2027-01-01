@@ -207,3 +207,76 @@ test('管理页 HTTP 全链路：学员优惠建改删', function () {
         ->assertRedirect();
     expect(StudentDiscount::query()->count())->toBe(0);
 });
+
+test('缴费向导 discounts 端点：公共规则带 label + 学员个人优惠置顶选项', function () {
+    $student = Student::create([
+        'name' => '半价学员', 'gender' => 'female', 'parent_relation' => 'mother', 'source' => 'other',
+    ]);
+    $course = Course::create(['name' => '向导课', 'lesson_price' => 40, 'total_lessons' => 35, 'is_enrollable' => true]);
+    $class = CourseClass::create([
+        'course_id' => $course->id, 'name' => '向导一班', 'start_time' => '09:00', 'end_time' => '10:30',
+        'max_students' => 20, 'class_dates' => ['2027-02-01'], 'status' => 'active',
+    ]);
+    $this->rules->store([
+        'name' => '向导规则', 'discount_type' => 'percent', 'discount_value' => 85,
+        'tax_base' => 'receivable', 'scope' => 'global', 'is_active' => true,
+    ]);
+    $this->discounts->store([
+        'student_id' => $student->id, 'course_class_id' => null,
+        'discount_type' => 'fixed', 'discount_value' => 700,
+        'discount_note' => '半价优惠', 'is_active' => true,
+    ]);
+
+    $response = actingAs($this->admin)
+        ->get('/admin/billing/payments/discounts?student_id='.$student->id.'&course_class_id='.$class->id.'&amount=1000')
+        ->assertOk()
+        ->json();
+
+    // 公共规则：label 组装（85 → 8.5折优惠）
+    expect($response['discounts'])->toHaveCount(1)
+        ->and($response['discounts'][0]['label'])->toBe('8.5折优惠');
+
+    // 个人优惠：负 id 选项 + 试算（1000 - 700 = 300）
+    expect($response['student_discount'])->not->toBeNull()
+        ->and($response['student_discount']['id'])->toBeLessThan(0)
+        ->and($response['student_discount']['name'])->toBe('学员个人优惠（半价优惠）')
+        ->and($response['student_discount']['label'])->toBe('减免700元')
+        ->and($response['student_discount']['discount_amount'])->toBe(700)
+        ->and($response['student_discount']['final_amount'])->toBe(300)
+        ->and($response['student_discount']['is_personal'])->toBeTrue();
+});
+
+test('结课欠费路径：杨凯棋场景 discounts 端点照常带出个人优惠', function () {
+    $student = Student::create([
+        'name' => '欠费半价学员', 'gender' => 'male', 'parent_relation' => 'mother', 'source' => 'other',
+    ]);
+    $course = Course::create(['name' => '结课课', 'lesson_price' => 40, 'total_lessons' => 35, 'is_enrollable' => true]);
+    $course->update(['status' => 'finished']);
+    $class = CourseClass::create([
+        'course_id' => $course->id, 'name' => '结课班', 'start_time' => '09:00', 'end_time' => '10:30',
+        'max_students' => 20, 'class_dates' => ['2026-12-01'], 'status' => 'active',
+    ]);
+    DB::table('enrollments')->insert([
+        'course_class_id' => $class->id, 'course_id' => $course->id, 'student_id' => $student->id,
+        'status' => 'finished', 'payment_status' => 'overdue', 'enrolled_at' => '2026-09-06',
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    DB::table('student_course_credits')->insert([
+        'student_id' => $student->id, 'course_id' => $course->id, 'lesson_credit' => -25,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $this->discounts->store([
+        'student_id' => $student->id, 'course_class_id' => null,
+        'discount_type' => 'fixed', 'discount_value' => 700,
+        'discount_note' => '半价优惠', 'is_active' => true,
+    ]);
+
+    $response = actingAs($this->admin)
+        ->get('/admin/billing/payments/discounts?student_id='.$student->id.'&course_class_id='.$class->id.'&amount=1000')
+        ->assertOk()
+        ->json();
+
+    // 25 节 × 40 = 1000 的欠费报价，个人优惠 -700 → 实收 300
+    expect($response['student_discount'])->not->toBeNull()
+        ->and($response['student_discount']['final_amount'])->toBe(300);
+});

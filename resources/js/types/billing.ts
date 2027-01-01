@@ -50,6 +50,8 @@ export interface PaymentCreateDiscount {
     original_amount: number;
     discount_amount: number;
     final_amount: number;
+    /** 学员个人优惠（id 为负，前端专用，不回传 discount_rule_id） */
+    is_personal?: boolean;
 }
 
 export interface PaymentCreateCourseDefaults {

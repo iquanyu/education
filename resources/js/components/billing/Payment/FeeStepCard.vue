@@ -278,8 +278,16 @@ const amountPresets = computed(() => {
                     >
                         <div class="flex items-start justify-between">
                             <div>
-                                <div class="font-medium">
-                                    {{ discount.name }}
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-medium">{{
+                                        discount.name
+                                    }}</span>
+                                    <span
+                                        v-if="discount.is_personal"
+                                        class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700 dark:bg-amber-950/50 dark:text-amber-400"
+                                    >
+                                        个人·压倒公共规则
+                                    </span>
                                 </div>
                                 <div class="text-sm text-muted-foreground">
                                     {{ discount.label }}

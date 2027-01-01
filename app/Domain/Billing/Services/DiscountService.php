@@ -55,6 +55,7 @@ class DiscountService
                 'type' => $discount->discount_type,
                 'value' => (float) $discount->discount_value,
                 'tax_base' => $taxBase,
+                'label' => self::describe($discount->discount_type, (float) $discount->discount_value),
                 'original_amount' => $computed['original_amount'],
                 'discount_amount' => $computed['discount_amount'],
                 'final_amount' => $computed['final_amount'],
@@ -62,6 +63,18 @@ class DiscountService
         }
 
         return $result;
+    }
+
+    /**
+     * 优惠口述（老仓 discount_label：减免X元 / X折优惠）。
+     */
+    public static function describe(string $discountType, float $value): string
+    {
+        if ($discountType === DiscountType::Percent->value) {
+            return ($value / 10).'折优惠';
+        }
+
+        return "减免{$value}元";
     }
 
     /**
