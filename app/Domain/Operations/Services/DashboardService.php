@@ -80,11 +80,27 @@ class DashboardService
      */
     protected function studentStats(User $user): array
     {
-        // 新仓无 students.status：在读 = 存在 active 报名（四标签推导口径）
+        // 新仓无 students.status：在读 = 存在 active 报名（四标签推导口径）；
+        // 总数 = 范围内全部学员（老仓口径），teacher 视角为本班（含历史）学员
         $activeIds = $this->activeStudentIds($user);
 
+        $totalQuery = Student::query();
+
+        if (! $user->canManageOperations()) {
+            $teacherId = $user->teacher?->id;
+            $scopeIds = $teacherId === null
+                ? []
+                : Enrollment::query()
+                    ->whereHas('courseClass', fn ($q) => $q->where('teacher_id', $teacherId))
+                    ->distinct()
+                    ->pluck('student_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+            $totalQuery->whereIntegerInRaw('id', $scopeIds === [] ? [0] : $scopeIds);
+        }
+
         return [
-            'total' => Student::query()->whereIntegerInRaw('id', $activeIds === [] ? [0] : $activeIds)->count(),
+            'total' => (int) $totalQuery->count(),
             'active' => $activeIds === [] ? 0 : Student::query()->whereIntegerInRaw('id', $activeIds)->count(),
         ];
     }

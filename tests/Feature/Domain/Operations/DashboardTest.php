@@ -353,3 +353,48 @@ test('待办中心渲染五类来源与汇总', function () {
                 ->where('summary.attendance', 1),
         );
 });
+
+test('结课空档期在读学员显示 0/总数——总数不随在读塌零', function () {
+    $user = User::factory()->role(UserRole::Staff)->create();
+    $course = Course::create(['name' => '结课课程', 'is_enrollable' => true]);
+
+    $class = CourseClass::create([
+        'course_id' => $course->id,
+        'name' => '结课班级',
+        'start_time' => '09:00',
+        'end_time' => '10:30',
+        'max_students' => 10,
+        'class_dates' => [today()->subDay()->toDateString()],
+        'status' => 'active',
+    ]);
+
+    foreach (['结课甲', '结课乙'] as $name) {
+        $student = Student::create([
+            'name' => $name, 'parent_name' => '家长', 'parent_phone' => '13100006666',
+            'parent_relation' => 'father', 'source' => 'other',
+        ]);
+        Enrollment::create([
+            'course_class_id' => $class->id,
+            'course_id' => $course->id,
+            'student_id' => $student->id,
+            'status' => EnrollmentStatus::Finished,
+            'payment_status' => EnrollmentPaymentStatus::Paid,
+            'enrolled_at' => today()->subMonth(),
+        ]);
+    }
+
+    // 没有学员档案（从未报过名）的不计入
+    Student::create([
+        'name' => '纯档案', 'parent_name' => '家长', 'parent_phone' => '13100007777',
+        'parent_relation' => 'father', 'source' => 'other',
+    ]);
+
+    actingAs($user)
+        ->get('/dashboard')
+        ->assertOk()
+        ->assertInertia(
+            fn (AssertableInertia $page) => $page
+                ->where('dashboard.stats.active', 0)
+                ->where('dashboard.stats.total', 3),
+        );
+});
