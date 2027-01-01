@@ -26,12 +26,12 @@ test('admin/staff 可见 PII 全量', function () {
 
     foreach ([UserRole::Admin, UserRole::Staff] as $role) {
         $viewer = User::factory()->role($role)->create();
-        $dto = new SampleContactDto('小王', '13146148179', '110101199001010011', '北京');
+        $dto = new SampleContactDto('小王', '13100008000', '110101199001010019', '北京');
 
         $redactor->redact($dto, $viewer);
 
-        expect($dto->phone)->toBe('13146148179')
-            ->and($dto->id_number)->toBe('110101199001010011');
+        expect($dto->phone)->toBe('13100008000')
+            ->and($dto->id_number)->toBe('110101199001010019');
     }
 });
 
@@ -39,11 +39,11 @@ test('teacher 手机号打码、其它敏感字段置空', function () {
     $redactor = app(DtoRedactor::class);
     $viewer = User::factory()->role(UserRole::Teacher)->create();
 
-    $dto = new SampleContactDto('小王', '13146148179', '110101199001010011', '北京');
+    $dto = new SampleContactDto('小王', '13100008000', '110101199001010019', '北京');
 
     $redactor->redact($dto, $viewer);
 
-    expect($dto->phone)->toBe('131****8179')
+    expect($dto->phone)->toBe('131****8000')
         ->and($dto->id_number)->toBeNull()
         ->and($dto->name)->toBe('小王')
         ->and($dto->city)->toBe('北京');
@@ -54,13 +54,13 @@ test('DTO 集合批量脱敏', function () {
     $viewer = User::factory()->role(UserRole::Teacher)->create();
 
     $dtos = collect([
-        new SampleContactDto('小王', '13146148179', null, '北京'),
+        new SampleContactDto('小王', '13100008000', null, '北京'),
         new SampleContactDto('小李', '13900000000', null, '上海'),
     ]);
 
     $dtos = $redactor->redactAll($dtos, $viewer);
 
-    expect($dtos[0]->phone)->toBe('131****8179')
+    expect($dtos[0]->phone)->toBe('131****8000')
         ->and($dtos[1]->phone)->toBe('139****0000');
 });
 

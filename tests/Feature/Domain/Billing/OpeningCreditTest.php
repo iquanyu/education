@@ -309,7 +309,7 @@ test('结课欠费学员补录遗留 + 实缴差额全链路归零', function ()
     app(OpeningCreditService::class)
         ->storeByLessons($student, (int) $course->id, 1, '上期剩余1节', '2027-01-01', $this->admin);
 
-    // 实缴差额 30 节（房虹程场景：31 - 1 = 30 × 40 = 1200，微信）
+    // 实缴差额 30 节（欠 31 节、上期遗留 1 节抵欠：31 - 1 = 30 × 40 = 1200，微信）
     app(PaymentService::class)->createPaidPayment([
         'student_id' => (int) $student->id,
         'course_class_id' => (int) $class->id,

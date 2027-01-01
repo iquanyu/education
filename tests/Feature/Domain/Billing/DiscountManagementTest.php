@@ -247,7 +247,7 @@ test('缴费向导 discounts 端点：公共规则带 label + 学员个人优惠
         ->and($response['student_discount']['is_personal'])->toBeTrue();
 });
 
-test('结课欠费路径：杨凯棋场景 discounts 端点照常带出个人优惠', function () {
+test('结课欠费路径：欠费学员 discounts 端点照常带出个人优惠', function () {
     $student = Student::create([
         'name' => '欠费半价学员', 'gender' => 'male', 'parent_relation' => 'mother', 'source' => 'other',
     ]);

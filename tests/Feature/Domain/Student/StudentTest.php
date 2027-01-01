@@ -45,14 +45,14 @@ test('学员 CRUD 全流程', function () {
             'grade' => '三年级',
             'class_name' => '2 班',
             'parent_name' => '张大明',
-            'parent_phone' => '13146148179',
+            'parent_phone' => '13100009000',
             'parent_relation' => 'father',
             'source' => 'referral',
         ])
         ->assertRedirect();
 
     $student = Student::query()->where('name', '张小明')->firstOrFail();
-    expect($student->parent_phone)->toBe('13146148179')
+    expect($student->parent_phone)->toBe('13100009000')
         ->and($student->source->label())->toBe('转介绍');
 
     $this->actingAs($admin)
@@ -95,7 +95,7 @@ test('teacher 可见学员列表但家长手机号脱敏', function () {
         'name' => '脱敏测试学员',
         'gender' => 'female',
         'parent_name' => '家长',
-        'parent_phone' => '13146148179',
+        'parent_phone' => '13100009000',
     ]);
 
     $response = $this->actingAs($teacher)->get('/admin/students')->assertOk();
@@ -103,7 +103,7 @@ test('teacher 可见学员列表但家长手机号脱敏', function () {
     $page = $response->inertiaPage();
     $row = $page['props']['students']['data'][0];
 
-    expect($row['parentPhone'])->toBe('131****8179');
+    expect($row['parentPhone'])->toBe('131****9000');
 });
 
 test('admin 可见学员列表全量手机号', function () {
@@ -112,7 +112,7 @@ test('admin 可见学员列表全量手机号', function () {
     Student::create([
         'name' => '全量测试学员',
         'gender' => 'male',
-        'parent_phone' => '13146148179',
+        'parent_phone' => '13100009000',
     ]);
 
     $response = $this->actingAs($admin)->get('/admin/students')->assertOk();
@@ -120,7 +120,7 @@ test('admin 可见学员列表全量手机号', function () {
     $page = $response->inertiaPage();
     $row = $page['props']['students']['data'][0];
 
-    expect($row['parentPhone'])->toBe('13146148179');
+    expect($row['parentPhone'])->toBe('13100009000');
 });
 
 test('teacher 不能写学员档案', function () {
@@ -143,7 +143,7 @@ test('teacher 仅可查看本班在读学员详情（无本班归属 403，无�
     $student = Student::create([
         'name' => '越权测试学员',
         'gender' => 'male',
-        'parent_phone' => '13146148179',
+        'parent_phone' => '13100009000',
     ]);
 
     // 无教师档案 → fail-closed
@@ -192,7 +192,7 @@ test('学员详情 PII 中央脱敏（teacher 打码 / admin 全量）', functio
     $student = Student::create([
         'name' => '详情脱敏学员',
         'gender' => 'female',
-        'parent_phone' => '13146148179',
+        'parent_phone' => '13100009000',
         'address' => '脱敏测试住址',
         'remark' => '脱敏测试备注',
     ]);
@@ -204,7 +204,7 @@ test('学员详情 PII 中央脱敏（teacher 打码 / admin 全量）', functio
         ->assertOk()
         ->inertiaPage();
     $detail = $adminPage['props']['student'];
-    expect($detail['parent_phone'])->toBe('13146148179')
+    expect($detail['parent_phone'])->toBe('13100009000')
         ->and($detail['address'])->toBe('脱敏测试住址')
         ->and($detail['remark'])->toBe('脱敏测试备注');
 });
