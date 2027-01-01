@@ -253,9 +253,12 @@ class PaymentController extends Controller
         $useLessonCredit = (bool) $request->boolean('use_lesson_credit', true);
         $overrideAmount = (bool) $request->boolean('override_amount', false);
 
-        $this->payments->createPaidPayment($validated, $useLessonCredit, $overrideAmount, $request->user());
+        $payment = $this->payments->createPaidPayment($validated, $useLessonCredit, $overrideAmount, $request->user());
 
-        return back()->with('toast', ['type' => 'success', 'message' => '缴费成功']);
+        // 落到缴费单详情（老仓跳班级页；新仓详情页有收据，缴费结果一目了然）
+        return redirect()
+            ->route('admin.billing.payments.show', $payment)
+            ->with('toast', ['type' => 'success', 'message' => '缴费成功']);
     }
 
     /**
