@@ -305,25 +305,7 @@ const profileRows = computed(() => [
     <Head :title="`学员详情 - ${student.name}`" />
 
     <div class="space-y-6 p-6">
-        <!-- 头部：操作栏（与班级详情页同款） -->
-        <div class="flex items-center justify-end">
-            <div class="flex flex-wrap gap-2">
-                <Link href="/admin/students">
-                    <Button variant="outline" size="sm" class="gap-1">
-                        <ArrowLeft class="size-4" /> 返回学员列表
-                    </Button>
-                </Link>
-                <Button
-                    v-if="canManageOperations && hasEnrolledCourses"
-                    size="sm"
-                    class="gap-1"
-                    @click="openingCreditOpen = true"
-                >
-                    补录课次
-                </Button>
-            </div>
-        </div>
-
+        <!-- 头部：标题左 + 操作右（同一行） -->
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
                 <div
@@ -357,6 +339,21 @@ const profileRows = computed(() => [
                         </span>
                     </div>
                 </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <Link href="/admin/students">
+                    <Button variant="outline" size="sm" class="gap-1">
+                        <ArrowLeft class="size-4" /> 返回学员列表
+                    </Button>
+                </Link>
+                <Button
+                    v-if="canManageOperations && hasEnrolledCourses"
+                    size="sm"
+                    class="gap-1"
+                    @click="openingCreditOpen = true"
+                >
+                    补录课次
+                </Button>
             </div>
         </div>
         <!-- 概览统计 -->
