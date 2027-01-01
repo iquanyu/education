@@ -124,20 +124,38 @@ class DiscountService
     /**
      * 按学员个人优惠计算（压倒公共规则）。
      *
+     * 个人优惠是整期谈定的价（2027-01-01 拍板）：优惠价 = 课程总价按折扣
+     * 或减免换算，本次应付 = min(本次应收, 优惠价)——按原价累计、封顶优惠
+     * 价；不足封顶按实际应收收。listAmount 缺失时退化为按应收打折。
+     *
      * @return array{original_amount: float, discount_type: string, discount_value: float|null, discount_amount: float, final_amount: float, discount_rule_id: null, student_discount_id: int, discount_note: string|null, tax_base: string}
      */
     public function calculateFromStudentDiscount(float $originalAmount, StudentDiscount $discount, ?float $listAmount = null): array
     {
-        // student_discounts 无 tax_base（老仓同），按应收基数
-        $taxBaseAmount = $this->resolveTaxBaseAmount(TaxBase::Receivable->value, $originalAmount, $listAmount);
-        $computed = $this->computeAmount($taxBaseAmount, $discount->discount_type, (float) $discount->discount_value);
+        $receivable = Money::round($originalAmount);
+        $list = $listAmount !== null ? Money::round($listAmount) : null;
+
+        if ($list !== null && $list > 0) {
+            // 优惠后的整期总价：percent = 总价 × 折率；fixed = 总价 − 减免（下限 0）
+            $discountedTotal = $discount->discount_type === DiscountType::Percent->value
+                ? Money::subtract($list, Money::percentOffAmount($list, (float) $discount->discount_value))
+                : Money::subtract($list, Money::min((float) $discount->discount_value, $list));
+
+            $finalAmount = Money::min($receivable, max(0.0, $discountedTotal));
+            $discountAmount = Money::subtract($receivable, $finalAmount);
+        } else {
+            // 无整包价（老数据兜底）：按本次应收基数直接打折/减免
+            $computed = $this->computeAmount($receivable, $discount->discount_type, (float) $discount->discount_value);
+            $finalAmount = $computed['final_amount'];
+            $discountAmount = $computed['discount_amount'];
+        }
 
         return [
-            'original_amount' => $computed['original_amount'],
+            'original_amount' => $receivable,
             'discount_type' => $discount->discount_type,
             'discount_value' => (float) $discount->discount_value,
-            'discount_amount' => $computed['discount_amount'],
-            'final_amount' => $computed['final_amount'],
+            'discount_amount' => Money::round($discountAmount),
+            'final_amount' => Money::round($finalAmount),
             'discount_rule_id' => null,
             'student_discount_id' => $discount->id,
             'discount_note' => $discount->discount_note,

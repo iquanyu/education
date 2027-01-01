@@ -4,6 +4,7 @@ use App\Domain\Access\Data\UserRole;
 use App\Domain\Billing\Models\DiscountRule;
 use App\Domain\Billing\Models\StudentDiscount;
 use App\Domain\Billing\Services\DiscountRuleService;
+use App\Domain\Billing\Services\DiscountService;
 use App\Domain\Billing\Services\StudentDiscountService;
 use App\Domain\Catalog\Models\Course;
 use App\Domain\Scheduling\Models\CourseClass;
@@ -279,4 +280,54 @@ test('结课欠费路径：杨凯棋场景 discounts 端点照常带出个人优
     // 25 节 × 40 = 1000 的欠费报价，个人优惠 -700 → 实收 300
     expect($response['student_discount'])->not->toBeNull()
         ->and($response['student_discount']['final_amount'])->toBe(300);
+});
+
+test('学员个人优惠封顶价模型：min(本次应收, 总价按折扣换算)', function () {
+    $student = Student::create([
+        'name' => '封顶学员', 'gender' => 'female', 'parent_relation' => 'mother', 'source' => 'other',
+    ]);
+    $course = Course::create(['name' => '封顶课', 'lesson_price' => 40, 'total_lessons' => 35, 'is_enrollable' => true]);
+    $class = CourseClass::create([
+        'course_id' => $course->id, 'name' => '封顶一班', 'start_time' => '09:00', 'end_time' => '10:30',
+        'max_students' => 20, 'class_dates' => ['2027-02-01'], 'status' => 'active',
+    ]);
+    $percent = $this->discounts->store([
+        'student_id' => $student->id, 'course_class_id' => null,
+        'discount_type' => 'percent', 'discount_value' => 50, 'is_active' => true,
+    ]);
+    $fixed = $this->discounts->store([
+        'student_id' => $student->id, 'course_class_id' => $class->id,
+        'discount_type' => 'fixed', 'discount_value' => 200, 'is_active' => true,
+    ]);
+
+    $svc = app(DiscountService::class);
+
+    // percent50 总价 1400 → 封顶 700：欠费 1000 → 收 700；不足封顶 400 → 按实际
+    $r = $svc->calculateFromStudentDiscount(1000.0, $percent, 1400.0);
+    expect($r['final_amount'])->toBe(700.0)->and($r['discount_amount'])->toBe(300.0);
+    $r = $svc->calculateFromStudentDiscount(400.0, $percent, 1400.0);
+    expect($r['final_amount'])->toBe(400.0)->and($r['discount_amount'])->toBe(0.0);
+    // 整期缴清 1400 → 700
+    $r = $svc->calculateFromStudentDiscount(1400.0, $percent, 1400.0);
+    expect($r['final_amount'])->toBe(700.0);
+
+    // fixed200 总价 1400 → 封顶 1200：整期 1400 → 1200；部分 1000（未到封顶）→ 按实际
+    $r = $svc->calculateFromStudentDiscount(1400.0, $fixed, 1400.0);
+    expect($r['final_amount'])->toBe(1200.0)->and($r['discount_amount'])->toBe(200.0);
+    $r = $svc->calculateFromStudentDiscount(1000.0, $fixed, 1400.0);
+    expect($r['final_amount'])->toBe(1000.0)->and($r['discount_amount'])->toBe(0.0);
+
+    // 无整包价兜底：按应收打折（percent50 × 1000 = 500）
+    $r = $svc->calculateFromStudentDiscount(1000.0, $percent, null);
+    expect($r['final_amount'])->toBe(500.0);
+
+    // 向导端点带 list_amount：该学员在 class 上有班级专属 fixed200（压倒全局 percent50），
+    // 封顶 1400-200=1200，欠费 1000 未到封顶 → 按实际收 1000
+    $response = actingAs($this->admin)
+        ->get('/admin/billing/payments/discounts?student_id='.$student->id.'&course_class_id='.$class->id.'&amount=1000&list_amount=1400')
+        ->assertOk()
+        ->json();
+    expect($response['student_discount']['id'])->toBeLessThan(0)
+        ->and($response['student_discount']['final_amount'])->toBe(1000)
+        ->and($response['student_discount']['discount_amount'])->toBe(0);
 });
