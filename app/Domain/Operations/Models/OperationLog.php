@@ -52,6 +52,8 @@ class OperationLog extends Model
 
     public const MODULE_EXAM_SKILL_ITEM = 'exam_skill_item';
 
+    public const MODULE_STUDENT_TAG = 'student_tag';
+
     public const ACTION_CREATE = 'create';
 
     public const ACTION_UPDATE = 'update';
@@ -94,6 +96,7 @@ class OperationLog extends Model
             self::MODULE_SYSTEM => '系统设置',
             self::MODULE_EXAM => '考试管理',
             self::MODULE_EXAM_SKILL_ITEM => '考试知识点',
+            self::MODULE_STUDENT_TAG => '学员标签',
         ];
     }
 
