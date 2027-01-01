@@ -8,6 +8,7 @@ use App\Domain\Scheduling\Models\CourseClass;
 use App\Domain\Student\Models\Student;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\actingAs;
@@ -15,6 +16,10 @@ use function Pest\Laravel\actingAs;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    // 冻结到月中：测试大量用 today()->subDays(2/5) 构造历史课次，
+    // 真实时钟在月初跑会让历史日期落进上月、日历查不到（月初不稳定）
+    Carbon::setTestNow('2026-11-15 09:00:00');
+
     $this->admin = User::factory()->role(UserRole::Admin)->create();
     $this->teacherUser = User::factory()->role(UserRole::Teacher)->create();
 
@@ -231,4 +236,8 @@ test('day-classes：返回当日班级条目', function () {
         ->assertOk()
         ->assertJsonPath('classes.0.classId', $class->id)
         ->assertJsonPath('classes.0.needsAttendance', true);
+});
+
+afterEach(function () {
+    Carbon::setTestNow();
 });

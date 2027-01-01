@@ -1,11 +1,13 @@
 <?php
 
 use App\Http\Controllers\Admin\Billing\CashDailyController;
+use App\Http\Controllers\Admin\Billing\DiscountRuleController;
 use App\Http\Controllers\Admin\Billing\FinancialReportController;
 use App\Http\Controllers\Admin\Billing\OpeningCreditController;
 use App\Http\Controllers\Admin\Billing\OverdueController;
 use App\Http\Controllers\Admin\Billing\PaymentController;
 use App\Http\Controllers\Admin\Billing\ReconciliationController;
+use App\Http\Controllers\Admin\Billing\StudentDiscountController;
 use Illuminate\Support\Facades\Route;
 
 // Billing 域路由（缴费 + 补录 + 月缴/退费 + 对账/日报/报表；切片 8 转班余额预览随接线加入）
@@ -69,4 +71,12 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->group(function () {
         ->name('admin.billing.cash-daily.export');
     Route::get('/billing/financial-reports', [FinancialReportController::class, 'index'])
         ->name('admin.billing.financial-reports.index');
+
+    // 优惠管理（规则字典 + 学员个人优惠）
+    Route::resource('discount-rules', DiscountRuleController::class)
+        ->only(['index', 'store', 'update', 'destroy'])
+        ->names('admin.discount-rules');
+    Route::resource('student-discounts', StudentDiscountController::class)
+        ->only(['index', 'store', 'update', 'destroy'])
+        ->names('admin.student-discounts');
 });

@@ -1,0 +1,209 @@
+<?php
+
+use App\Domain\Access\Data\UserRole;
+use App\Domain\Billing\Models\DiscountRule;
+use App\Domain\Billing\Models\StudentDiscount;
+use App\Domain\Billing\Services\DiscountRuleService;
+use App\Domain\Billing\Services\StudentDiscountService;
+use App\Domain\Catalog\Models\Course;
+use App\Domain\Scheduling\Models\CourseClass;
+use App\Domain\Student\Models\Student;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+
+use function Pest\Laravel\actingAs;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->admin = User::factory()->role(UserRole::Admin)->create();
+    $this->rules = app(DiscountRuleService::class);
+    $this->discounts = app(StudentDiscountService::class);
+});
+
+function discountStudent(): Student
+{
+    return Student::create([
+        'name' => '优惠学员', 'gender' => 'female', 'parent_relation' => 'mother', 'source' => 'other',
+    ]);
+}
+
+test('优惠规则 CRUD 与已用规则删除防线', function () {
+    $rule = $this->rules->store([
+        'name' => '早鸟优惠',
+        'discount_type' => 'percent',
+        'discount_value' => 85,
+        'tax_base' => 'receivable',
+        'scope' => 'global',
+        'max_usage' => 10,
+        'is_active' => true,
+    ]);
+    expect($rule->discount_value)->toBe('85.00')
+        ->and($rule->scope_id)->toBeNull();
+
+    // 重名拒绝
+    $this->rules->store(['name' => '早鸟优惠', 'discount_type' => 'fixed', 'discount_value' => 100, 'tax_base' => 'receivable', 'scope' => 'global', 'is_active' => true]);
+})->throws(ValidationException::class);
+
+test('优惠规则校验：折扣越界与课程范围指向不存在', function (array $payload) {
+    $this->rules->store(array_merge([
+        'name' => '校验用例',
+        'discount_type' => 'percent',
+        'discount_value' => 85,
+        'tax_base' => 'receivable',
+        'scope' => 'global',
+        'is_active' => true,
+    ], $payload));
+})->with([
+    '折扣超上限' => [['discount_value' => 100]],
+    '折扣低于下限' => [['discount_value' => 0]],
+    '课程范围缺指向' => [['scope' => 'course']],
+    '班级范围指向不存在' => [['scope' => 'class', 'scope_id' => 99999]],
+    '结束早于开始' => [['start_date' => '2027-02-01', 'end_date' => '2027-01-01']],
+])->throws(ValidationException::class);
+
+test('优惠规则课程范围解析 scope_id', function () {
+    $course = Course::create([
+        'name' => '范围课程', 'lesson_price' => 40, 'total_lessons' => 20, 'is_enrollable' => true,
+    ]);
+
+    $rule = $this->rules->store([
+        'name' => '课程专属',
+        'discount_type' => 'fixed',
+        'discount_value' => 50,
+        'tax_base' => 'list_price',
+        'scope' => 'course',
+        'scope_id' => $course->id,
+        'is_active' => true,
+    ]);
+    expect((int) $rule->scope_id)->toBe((int) $course->id)
+        ->and($rule->tax_base)->toBe('list_price');
+
+    // 列表展示（HTTP）
+    actingAs($this->admin)->get('/admin/discount-rules')->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('rules.0.name', '课程专属')
+            ->where('rules.0.scope_label', '课程：范围课程'));
+
+    // 更新改回全局
+    $this->rules->update($rule, [
+        'name' => '课程专属', 'discount_type' => 'fixed', 'discount_value' => 50,
+        'tax_base' => 'list_price', 'scope' => 'global', 'is_active' => false,
+    ]);
+    expect($rule->fresh()->scope_id)->toBeNull()
+        ->and($rule->fresh()->is_active)->toBeFalse();
+
+    // 未使用可删
+    $this->rules->destroy($rule->fresh());
+    expect(DiscountRule::query()->count())->toBe(0);
+});
+
+test('已用规则只能停用不能删除', function () {
+    $rule = $this->rules->store([
+        'name' => '已用规则', 'discount_type' => 'fixed', 'discount_value' => 200,
+        'tax_base' => 'receivable', 'scope' => 'global', 'is_active' => true,
+    ]);
+    $rule->update(['used_count' => 1]);
+
+    $this->rules->destroy($rule->fresh());
+})->throws(ValidationException::class);
+
+test('学员优惠 CRUD 与同范围冲突防线', function () {
+    $student = discountStudent();
+    $class = CourseClass::create([
+        'course_id' => Course::create(['name' => '优惠课', 'lesson_price' => 40, 'total_lessons' => 20, 'is_enrollable' => true])->id,
+        'name' => '优惠一班', 'start_time' => '09:00', 'end_time' => '10:30',
+        'max_students' => 20, 'class_dates' => ['2027-02-01'], 'status' => 'active',
+    ]);
+
+    $discount = $this->discounts->store([
+        'student_id' => $student->id,
+        'course_class_id' => null,
+        'discount_type' => 'fixed',
+        'discount_value' => 200,
+        'discount_note' => '老带新',
+        'is_active' => true,
+    ]);
+    expect((float) $discount->discount_value)->toBe(200.0)
+        ->and($discount->course_class_id)->toBeNull();
+
+    // 同学员同范围（全局）冲突拒绝
+    $this->discounts->store([
+        'student_id' => $student->id, 'course_class_id' => null,
+        'discount_type' => 'percent', 'discount_value' => 90, 'is_active' => true,
+    ]);
+})->throws(ValidationException::class);
+
+test('学员优惠班级专属与全局可并存，停用后可再建', function () {
+    $student = discountStudent();
+    $class = CourseClass::create([
+        'course_id' => Course::create(['name' => '并存课', 'lesson_price' => 40, 'total_lessons' => 20, 'is_enrollable' => true])->id,
+        'name' => '并存一班', 'start_time' => '09:00', 'end_time' => '10:30',
+        'max_students' => 20, 'class_dates' => ['2027-02-01'], 'status' => 'active',
+    ]);
+
+    $this->discounts->store([
+        'student_id' => $student->id, 'course_class_id' => null,
+        'discount_type' => 'fixed', 'discount_value' => 200, 'is_active' => true,
+    ]);
+
+    // 班级专属与全局并存 OK
+    $classDiscount = $this->discounts->store([
+        'student_id' => $student->id, 'course_class_id' => $class->id,
+        'discount_type' => 'percent', 'discount_value' => 80, 'is_active' => true,
+    ]);
+    expect(StudentDiscount::query()->where('student_id', $student->id)->count())->toBe(2);
+
+    // 停用全局后可再建全局
+    StudentDiscount::query()->whereNull('course_class_id')->update(['is_active' => false]);
+    $this->discounts->store([
+        'student_id' => $student->id, 'course_class_id' => null,
+        'discount_type' => 'fixed', 'discount_value' => 100, 'is_active' => true,
+    ]);
+    expect(StudentDiscount::query()->where('student_id', $student->id)->whereNull('course_class_id')->count())->toBe(2);
+
+    // 删除班级专属
+    $this->discounts->destroy($classDiscount);
+    expect(StudentDiscount::query()->whereKey($classDiscount->id)->exists())->toBeFalse();
+});
+
+test('管理页 HTTP 全链路：学员优惠建改删', function () {
+    $student = discountStudent();
+
+    actingAs($this->admin)
+        ->get('/admin/student-discounts')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('students.0.id', $student->id)
+            ->where('students.0.name', '优惠学员'));
+
+    actingAs($this->admin)
+        ->post('/admin/student-discounts', [
+            'student_id' => $student->id,
+            'discount_type' => 'fixed',
+            'discount_value' => 300,
+            'discount_note' => '介绍学员',
+        ])
+        ->assertRedirect();
+
+    $discount = StudentDiscount::query()->where('student_id', $student->id)->sole();
+    expect((float) $discount->discount_value)->toBe(300.0);
+
+    actingAs($this->admin)
+        ->put("/admin/student-discounts/{$discount->id}", [
+            'student_id' => $student->id,
+            'discount_type' => 'fixed',
+            'discount_value' => 100,
+            'discount_note' => '介绍学员（调整）',
+            'is_active' => false,
+        ])
+        ->assertRedirect();
+    expect((float) $discount->fresh()->discount_value)->toBe(100.0)
+        ->and($discount->fresh()->is_active)->toBeFalse();
+
+    actingAs($this->admin)
+        ->delete("/admin/student-discounts/{$discount->id}")
+        ->assertRedirect();
+    expect(StudentDiscount::query()->count())->toBe(0);
+});
