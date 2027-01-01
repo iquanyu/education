@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, BookOpen, GraduationCap, History, User } from '@lucide/vue';
 import {
     CategoryScale,
@@ -11,9 +11,10 @@ import {
     PointElement,
     Tooltip,
 } from 'chart.js';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Line } from 'vue-chartjs';
 import { Badge } from '@/components/ui/badge';
+import OpeningCreditDialog from '@/components/billing/OpeningCreditDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -106,6 +107,7 @@ const props = defineProps<{
     }[];
     examResults: ExamResultRow[];
     customTags?: { id: number; name: string }[];
+    enrolledCourses?: { id: number; name: string }[];
     referrals?: {
         referred_by: { id: number; name: string } | null;
         referred: { id: number; name: string }[];
@@ -120,6 +122,18 @@ defineOptions({
         ] satisfies BreadcrumbItem[],
     },
 });
+
+const page = usePage();
+const canManageOperations = computed(() => {
+    const role = (page.props.auth.user as { role?: string } | undefined)?.role;
+    return role === 'admin' || role === 'staff';
+});
+
+// 补录课次（老仓学员详情同款入口：学员锁定 + 选课程）
+const openingCreditOpen = ref(false);
+const hasEnrolledCourses = computed(
+    () => (props.enrolledCourses ?? []).length > 0,
+);
 
 const activeEnrollments = computed(() =>
     props.enrollments.filter((e) => e.status_value === 'active'),
@@ -331,6 +345,14 @@ const profileRows = computed(() => [
                     返回学员列表
                 </Button>
             </Link>
+            <Button
+                v-if="canManageOperations && hasEnrolledCourses"
+                size="sm"
+                class="ml-2"
+                @click="openingCreditOpen = true"
+            >
+                补录课次
+            </Button>
         </div>
 
         <!-- 概览统计 -->
@@ -779,5 +801,12 @@ const profileRows = computed(() => [
                 </template>
             </CardContent>
         </Card>
+
+        <!-- 补录课次：学员锁定 + 选课程（含已结课抵欠） -->
+        <OpeningCreditDialog
+            v-model:open="openingCreditOpen"
+            :student="{ id: student.id, name: student.name }"
+            :courses="enrolledCourses ?? []"
+        />
     </div>
 </template>

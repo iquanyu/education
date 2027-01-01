@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
+import { router, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import AmountPad from '@/components/AmountPad.vue';
 import { Button } from '@/components/ui/button';
@@ -22,23 +22,33 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 
 /**
- * 补录课次（老仓学员详情 OpeningCreditDialog 移植；入口改挂班级缴费 Tab）。
- * 课次模式 = 课次 × 挂牌单价；金额模式 = 录入金额 ÷ 单价向下取整（余数留痕备注）。
+ * 补录课次（老仓学员详情 OpeningCreditDialog 移植；班级缴费 Tab 与学员详情
+ * 两个入口共用）。课次模式 = 课次 × 挂牌单价；金额模式 = 金额 ÷ 单价向下取整。
+ *
+ * 两种模式：传 students（班级页）= 选学员、课程固定；
+ * 传 student + courses（学员详情页）= 学员锁定、选课程（含已结课抵欠）。
  */
 const props = defineProps<{
     open: boolean;
-    classId: number;
-    courseId: number;
+    /** 班级页模式：固定课程 + 学员下拉 */
+    classId?: number;
+    courseId?: number;
     courseName?: string | null;
-    students: { id: number; name: string }[];
+    students?: { id: number; name: string }[];
+    /** 学员详情页模式：锁定学员 + 课程下拉 */
+    student?: { id: number; name: string } | null;
+    courses?: { id: number; name: string }[];
 }>();
 
 const emit = defineEmits<{
     (e: 'update:open', value: boolean): void;
 }>();
 
+const studentMode = () => props.student !== null && props.student !== undefined;
+
 const mode = ref<'lessons' | 'amount'>('lessons');
 const studentId = ref('');
+const courseId = ref(0);
 const lessons = ref(1);
 const amount = ref(0);
 const unitPrice = ref(0);
@@ -47,8 +57,15 @@ const processing = ref(false);
 const errors = ref<Record<string, string>>({});
 
 const submit = () => {
-    if (!studentId.value) {
-        errors.value = { student: '请选择学员' };
+    const targetId = studentMode()
+        ? props.student!.id
+        : Number(studentId.value);
+    const targetCourseId = studentMode() ? courseId.value : props.courseId;
+
+    if (!targetId || !targetCourseId) {
+        errors.value = studentMode()
+            ? { course_id: '请选择课程' }
+            : { student: '请选择学员' };
 
         return;
     }
@@ -58,7 +75,7 @@ const submit = () => {
 
     const payload: Record<string, string | number> = {
         mode: mode.value,
-        course_id: props.courseId,
+        course_id: targetCourseId,
         remark: remark.value,
         payment_date: new Date().toISOString().slice(0, 10),
     };
@@ -70,22 +87,18 @@ const submit = () => {
         payload.unit_price = Number(unitPrice.value) || 0;
     }
 
-    router.post(
-        `/admin/billing/students/${studentId.value}/opening-credit`,
-        payload,
-        {
-            preserveScroll: true,
-            onFinish: () => {
-                processing.value = false;
-            },
-            onError: (bag) => {
-                errors.value = bag as Record<string, string>;
-            },
-            onSuccess: () => {
-                emit('update:open', false);
-            },
+    router.post(`/admin/billing/students/${targetId}/opening-credit`, payload, {
+        preserveScroll: true,
+        onFinish: () => {
+            processing.value = false;
         },
-    );
+        onError: (bag) => {
+            errors.value = bag as Record<string, string>;
+        },
+        onSuccess: () => {
+            emit('update:open', false);
+        },
+    });
 };
 
 watch(
@@ -93,7 +106,10 @@ watch(
     (open) => {
         if (open) {
             studentId.value =
-                props.students.length > 0 ? String(props.students[0]!.id) : '';
+                props.students && props.students.length > 0
+                    ? String(props.students[0]!.id)
+                    : '';
+            courseId.value = props.courses?.[0]?.id ?? 0;
             errors.value = {};
         }
     },
@@ -115,11 +131,39 @@ const dialogOpen = computed({
             <div class="space-y-4">
                 <p class="text-xs text-muted-foreground">
                     {{
-                        courseName ? `课程：${courseName} · ` : ''
+                        studentMode()
+                            ? `学员：${props.student!.name} · `
+                            : props.courseName
+                              ? `课程：${props.courseName} · `
+                              : ''
                     }}补录计入已缴覆盖、金额计可退、不计今日现金实收。
                 </p>
 
-                <div class="space-y-2">
+                <div v-if="studentMode()" class="space-y-2">
+                    <Label>课程</Label>
+                    <Select
+                        :model-value="String(courseId)"
+                        @update:model-value="courseId = Number($event)"
+                    >
+                        <SelectTrigger>
+                            <SelectValue placeholder="选择课程" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="course in props.courses"
+                                :key="course.id"
+                                :value="String(course.id)"
+                            >
+                                {{ course.name }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <p v-if="errors.course_id" class="text-xs text-destructive">
+                        {{ errors.course_id }}
+                    </p>
+                </div>
+
+                <div v-else class="space-y-2">
                     <Label>学员</Label>
                     <Select v-model="studentId">
                         <SelectTrigger>
@@ -127,7 +171,7 @@ const dialogOpen = computed({
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem
-                                v-for="student in students"
+                                v-for="student in props.students"
                                 :key="student.id"
                                 :value="String(student.id)"
                             >

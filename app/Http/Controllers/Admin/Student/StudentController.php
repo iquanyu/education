@@ -81,7 +81,7 @@ class StudentController extends Controller
 
         $student->load(['school:id,name', 'community:id,name']);
 
-        /** @var list<object{id: int, course_class_id: int, class_name: string, course_name: string, payment_status: string, status: string, enrolled_at: string|null, dropped_at: string|null}> $enrollmentRows */
+        /** @var list<object{id: int, course_class_id: int, course_id: int, class_name: string, course_name: string, payment_status: string, status: string, enrolled_at: string|null, dropped_at: string|null}> $enrollmentRows */
         $enrollmentRows = Enrollment::query()
             ->join('course_classes', 'enrollments.course_class_id', '=', 'course_classes.id')
             ->join('courses', 'enrollments.course_id', '=', 'courses.id')
@@ -89,7 +89,15 @@ class StudentController extends Controller
             ->orderByDesc('enrollments.enrolled_at')
             ->orderByDesc('enrollments.id')
             ->toBase()
-            ->get(['enrollments.id', 'enrollments.course_class_id', 'enrollments.payment_status', 'enrollments.status', 'enrollments.enrolled_at', 'enrollments.dropped_at', 'course_classes.name as class_name', 'courses.name as course_name'])
+            ->get(['enrollments.id', 'enrollments.course_class_id', 'enrollments.course_id', 'enrollments.payment_status', 'enrollments.status', 'enrollments.enrolled_at', 'enrollments.dropped_at', 'course_classes.name as class_name', 'courses.name as course_name'])
+            ->all();
+
+        // 学员报过的课程（补录课次弹窗选择用；含已结课课程——结课抵欠场景）
+        /** @var list<array{id: int, name: string, is_finished: bool}> $enrolledCourses */
+        $enrolledCourses = collect($enrollmentRows)
+            ->map(fn (object $row): array => ['id' => (int) $row->course_id, 'name' => $row->course_name])
+            ->unique('id')
+            ->values()
             ->all();
 
         // 各课程剩余课次 + 近期课次流水（has_active 区分在读课次 vs 结课后余额：
@@ -143,6 +151,7 @@ class StudentController extends Controller
                 return [
                     'id' => (int) $row->id,
                     'course_class_id' => (int) $row->course_class_id,
+                    'course_id' => (int) $row->course_id,
                     'class_name' => $row->class_name,
                     'course_name' => $row->course_name,
                     'payment_status' => PaymentStatus::from($row->payment_status)->label(),
@@ -188,6 +197,8 @@ class StudentController extends Controller
                     ->values()
                     ->all(),
             ],
+            // 补录课次弹窗的课程选择（学员报过的课，含已结课——结课抵欠）
+            'enrolledCourses' => $enrolledCourses,
         ]);
     }
 

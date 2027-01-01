@@ -208,3 +208,31 @@ test('学员详情 PII 中央脱敏（teacher 打码 / admin 全量）', functio
         ->and($detail['address'])->toBe('脱敏测试住址')
         ->and($detail['remark'])->toBe('脱敏测试备注');
 });
+
+test('学员详情带补录课程下拉数据（enrolledCourses，含已结课课程）', function () {
+    $student = Student::create([
+        'name' => '补录入口学员', 'gender' => 'female',
+        'parent_phone' => '13100009111',
+    ]);
+    $course = Course::create(['name' => '补录课程', 'lesson_price' => 40, 'total_lessons' => 20, 'is_enrollable' => true]);
+    $class = CourseClass::create([
+        'course_id' => $course->id, 'name' => '补录班', 'start_time' => '09:00', 'end_time' => '10:30',
+        'max_students' => 20, 'class_dates' => ['2027-02-01'], 'status' => 'active',
+    ]);
+    DB::table('enrollments')->insert([
+        'course_class_id' => $class->id, 'course_id' => $course->id, 'student_id' => $student->id,
+        'status' => 'finished', 'payment_status' => 'overdue', 'enrolled_at' => '2026-09-06',
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $course->update(['status' => 'finished']);
+
+    $admin = User::factory()->role(UserRole::Admin)->create();
+    $page = $this->actingAs($admin)
+        ->get("/admin/students/{$student->id}")
+        ->assertOk()
+        ->inertiaPage();
+
+    expect($page['props']['enrolledCourses'])->toBe([
+        ['id' => (int) $course->id, 'name' => '补录课程'],
+    ])->and($page['props']['enrollments'][0]['course_id'])->toBe((int) $course->id);
+});
