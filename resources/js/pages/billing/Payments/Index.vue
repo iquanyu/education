@@ -288,6 +288,19 @@ const applyFilter = (page = 1) => {
                             <TableCell>
                                 <span
                                     class="rounded px-1.5 py-0.5 text-xs"
+                                    :class="
+                                        methodBadgeClass[payment.payment_method]
+                                    "
+                                >
+                                    {{ payment.payment_method_label }}
+                                </span>
+                            </TableCell>
+                            <TableCell class="tabular-nums">
+                                {{ payment.payment_date }}
+                            </TableCell>
+                            <TableCell>
+                                <span
+                                    class="rounded px-1.5 py-0.5 text-xs"
                                     :class="statusBadgeClass[payment.status]"
                                 >
                                     {{ payment.status_label }}
@@ -300,17 +313,6 @@ const applyFilter = (page = 1) => {
                                 >
                                     详情
                                 </Link>
-                            </TableCell>
-                            <TableCell class="tabular-nums">
-                                {{ payment.payment_date }}
-                            </TableCell>
-                            <TableCell>
-                                <span
-                                    class="rounded px-1.5 py-0.5 text-xs"
-                                    :class="statusBadgeClass[payment.status]"
-                                >
-                                    {{ payment.status_label }}
-                                </span>
                             </TableCell>
                         </TableRow>
                     </TableBody>
