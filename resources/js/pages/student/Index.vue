@@ -78,9 +78,12 @@ interface Student {
     communityName: string | null;
     parentName: string | null;
     parentRelation: string | null;
+    parentRelationValue: string | null;
     parentPhone: string | null;
     source: string;
     remark: string | null;
+    birthDate: string | null;
+    address: string | null;
     tag: string;
     tagLabel: string;
     lessonBalance: number;
@@ -101,6 +104,7 @@ const props = defineProps<{
     students: Paginated<Student>;
     allTags: { value: number; label: string }[];
     schools: { value: number; label: string }[];
+    communities?: { value: number; label: string }[];
     filters: {
         search?: string;
         school_id?: string;
@@ -230,14 +234,17 @@ const openEdit = (student: Student) => {
     editing.value = student;
     form.name = student.name;
     form.gender = student.gender;
-    form.birth_date = '';
+    form.birth_date = student.birthDate ?? '';
+    form.school_id = student.schoolId ? String(student.schoolId) : '';
     form.grade = student.grade || '';
     form.class_name = student.className || '';
+    form.community_id = student.communityId ? String(student.communityId) : '';
+    form.address = student.address ?? '';
     form.parent_name = student.parentName || '';
     form.parent_phone = student.parentPhone || '';
-    form.parent_relation = 'mother';
+    form.parent_relation = student.parentRelationValue || 'mother';
     form.source = student.source;
-    form.remark = '';
+    form.remark = student.remark ?? '';
     form.tag_ids = (student.customTags ?? []).map((t) => t.id);
     showDialog.value = true;
 };
@@ -750,6 +757,42 @@ const confirmDelete = () => {
             </div>
             <div class="grid grid-cols-2 gap-4">
                 <Field>
+                    <FieldLabel>就读学校</FieldLabel>
+                    <Select v-model="form.school_id">
+                        <SelectTrigger>
+                            <SelectValue placeholder="选择学校" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="school in props.schools"
+                                :key="school.value"
+                                :value="String(school.value)"
+                            >
+                                {{ school.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                </Field>
+                <Field>
+                    <FieldLabel>所在小区</FieldLabel>
+                    <Select v-model="form.community_id">
+                        <SelectTrigger>
+                            <SelectValue placeholder="选择小区" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="community in props.communities ?? []"
+                                :key="community.value"
+                                :value="String(community.value)"
+                            >
+                                {{ community.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                </Field>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+                <Field>
                     <FieldLabel>来源</FieldLabel>
                     <Select v-model="form.source">
                         <SelectTrigger>
@@ -814,6 +857,21 @@ const confirmDelete = () => {
                     <FieldError v-if="form.errors.parent_phone">{{
                         form.errors.parent_phone
                     }}</FieldError>
+                </Field>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+                <Field>
+                    <FieldLabel>家长关系</FieldLabel>
+                    <Select v-model="form.parent_relation">
+                        <SelectTrigger>
+                            <SelectValue placeholder="选择关系" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="father">爸爸</SelectItem>
+                            <SelectItem value="mother">妈妈</SelectItem>
+                            <SelectItem value="other">其他</SelectItem>
+                        </SelectContent>
+                    </Select>
                 </Field>
             </div>
             <Field>

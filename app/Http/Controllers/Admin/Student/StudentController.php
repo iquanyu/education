@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Student;
 use App\Domain\Access\Services\DtoRedactor;
 use App\Domain\Billing\Models\StudentCourseCredit;
 use App\Domain\Billing\Models\StudentCreditLedger;
+use App\Domain\Directory\Models\Community;
 use App\Domain\Directory\Models\School;
 use App\Domain\Enrollment\Data\EnrollmentStatus;
 use App\Domain\Enrollment\Data\PaymentStatus;
@@ -70,6 +71,9 @@ class StudentController extends Controller
             'filters' => $request->only(['search', 'school_id', 'grade', 'community_id', 'source', 'tag']),
             'schools' => School::query()->orderBy('name')->get(['id', 'name'])
                 ->map(fn (School $school): array => ['value' => $school->id, 'label' => $school->name])
+                ->values()->all(),
+            'communities' => Community::query()->orderBy('name')->get(['id', 'name'])
+                ->map(fn (Community $community): array => ['value' => $community->id, 'label' => $community->name])
                 ->values()->all(),
             'canFinishStudents' => $request->user()->canManageOperations(),
         ]);
