@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Admin\Billing;
 
 use App\Domain\Billing\Data\BillingMode;
+use App\Domain\Billing\Data\LedgerType;
 use App\Domain\Billing\Data\PaymentMethod;
 use App\Domain\Billing\Data\PaymentStatus;
 use App\Domain\Billing\Models\Payment;
 use App\Domain\Billing\Models\PaymentInstallment;
+use App\Domain\Billing\Models\StudentCreditLedger;
 use App\Domain\Billing\Query\PaymentQuery;
 use App\Domain\Billing\Services\CreditLedgerService;
 use App\Domain\Billing\Services\DiscountService;
@@ -483,10 +485,54 @@ class PaymentController extends Controller
 
         $refundQuote = $canRefund ? $this->credits->refundQuote($payment) : null;
 
+        // 课次去向：本单入账/已耗/剩余（月缴单也可看，只是无可退）
+        if ($refundQuote !== null) {
+            $lessonSummary = [
+                'credited' => (int) $refundQuote['credited'],
+                'consumed' => (int) $refundQuote['consumed'],
+                'remaining' => (int) $refundQuote['refundable_lessons'],
+                'refund_amount' => (float) $refundQuote['refund_amount'],
+            ];
+        } else {
+            $credited = (int) StudentCreditLedger::query()
+                ->where('student_id', $payment->student_id)
+                ->where('course_id', $payment->course_id)
+                ->whereIn('type', [LedgerType::Purchase, LedgerType::Opening, LedgerType::Carry])
+                ->where('payment_id', $payment->id)
+                ->sum('lessons_delta');
+
+            $lessonSummary = [
+                'credited' => max(0, $credited),
+                'consumed' => 0,
+                'remaining' => max(0, $credited),
+                'refund_amount' => 0.0,
+            ];
+        }
+
+        // 课次流水时间线：该学员该课程的全部账目（从头到尾）
+        $timeline = StudentCreditLedger::query()
+            ->where('student_id', $payment->student_id)
+            ->where('course_id', $payment->course_id)
+            ->orderBy('id')
+            ->get(['id', 'type', 'lessons_delta', 'remark', 'payment_id', 'created_at'])
+            ->map(fn (StudentCreditLedger $row): array => [
+                'id' => (int) $row->id,
+                'type' => $row->type->value,
+                'type_label' => $row->type->label(),
+                'lessons_delta' => (int) $row->lessons_delta,
+                'remark' => $row->remark,
+                'is_this_payment' => $row->payment_id !== null && (int) $row->payment_id === (int) $payment->id,
+                'created_at' => $row->created_at->format('Y-m-d H:i'),
+            ])
+            ->values()
+            ->all();
+
         return Inertia::render('billing/Payments/Show', [
             'payment' => $detail,
             'canRefund' => $canRefund,
             'refundQuote' => $refundQuote,
+            'lessonSummary' => $lessonSummary,
+            'lessonTimeline' => $timeline,
         ]);
     }
 

@@ -16,6 +16,21 @@ const props = defineProps<{
     payment: PaymentDetail;
     canRefund?: boolean;
     refundQuote?: PaymentRefundQuote | null;
+    lessonSummary?: {
+        credited: number;
+        consumed: number;
+        remaining: number;
+        refund_amount: number;
+    } | null;
+    lessonTimeline?: {
+        id: number;
+        type: string;
+        type_label: string;
+        lessons_delta: number;
+        remark: string | null;
+        is_this_payment: boolean;
+        created_at: string;
+    }[];
 }>();
 
 defineOptions({
@@ -218,6 +233,95 @@ const submitRefund = (payload: {
                 </CardContent>
             </Card>
         </div>
+        <!-- 课次去向：本单从购买到消耗/退费的全生命周期 -->
+        <Card v-if="lessonSummary">
+            <CardContent class="space-y-4 p-6 text-sm">
+                <div class="font-medium">课次去向</div>
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div class="rounded-lg border p-3">
+                        <p class="text-xs text-muted-foreground">入账</p>
+                        <p class="mt-1 text-lg font-semibold tabular-nums">
+                            {{ lessonSummary.credited }} 节
+                        </p>
+                    </div>
+                    <div class="rounded-lg border p-3">
+                        <p class="text-xs text-muted-foreground">已消耗</p>
+                        <p class="mt-1 text-lg font-semibold tabular-nums">
+                            {{ lessonSummary.consumed }} 节
+                        </p>
+                    </div>
+                    <div class="rounded-lg border p-3">
+                        <p class="text-xs text-muted-foreground">剩余</p>
+                        <p class="mt-1 text-lg font-semibold tabular-nums">
+                            {{ lessonSummary.remaining }} 节
+                        </p>
+                    </div>
+                    <div
+                        v-if="lessonSummary.refund_amount > 0"
+                        class="rounded-lg border p-3"
+                    >
+                        <p class="text-xs text-muted-foreground">剩余可退</p>
+                        <p
+                            class="mt-1 text-lg font-semibold text-emerald-600 tabular-nums"
+                        >
+                            ¥{{ lessonSummary.refund_amount.toFixed(2) }}
+                        </p>
+                    </div>
+                    <div v-else class="rounded-lg border p-3">
+                        <p class="text-xs text-muted-foreground">剩余可退</p>
+                        <p class="mt-1 text-lg font-semibold tabular-nums">
+                            ¥0.00
+                        </p>
+                    </div>
+                </div>
+
+                <div v-if="(lessonTimeline ?? []).length > 0" class="space-y-2">
+                    <div class="text-xs text-muted-foreground">
+                        该学员在本课程的课次流水（本单标记为蓝色）——从头到尾
+                    </div>
+                    <div
+                        class="max-h-72 space-y-1.5 overflow-y-auto rounded-lg border p-3"
+                    >
+                        <div
+                            v-for="entry in lessonTimeline ?? []"
+                            :key="entry.id"
+                            class="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-xs"
+                            :class="
+                                entry.is_this_payment
+                                    ? 'bg-primary/5 ring-1 ring-primary/20'
+                                    : ''
+                            "
+                        >
+                            <div class="flex min-w-0 items-center gap-2">
+                                <span
+                                    class="w-20 shrink-0 rounded px-1.5 py-0.5 text-center"
+                                    :class="
+                                        entry.lessons_delta > 0
+                                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400'
+                                            : 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-400'
+                                    "
+                                >
+                                    {{ entry.lessons_delta > 0 ? '+' : ''
+                                    }}{{ entry.lessons_delta }}
+                                </span>
+                                <span class="shrink-0 font-medium">{{
+                                    entry.type_label
+                                }}</span>
+                                <span class="truncate text-muted-foreground">{{
+                                    entry.remark ?? ''
+                                }}</span>
+                            </div>
+                            <span
+                                class="shrink-0 text-muted-foreground tabular-nums"
+                            >
+                                {{ entry.created_at }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </CardContent>
+        </Card>
+
         <!-- 收据 -->
         <ReceiptCard :payment="payment" />
 
