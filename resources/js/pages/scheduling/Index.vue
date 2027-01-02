@@ -609,9 +609,9 @@ watch([search, statusFilter, courseFilter], () => {
                             v-model.number="form.max_students"
                             type="number"
                             min="0"
+                            placeholder="留空或 0 = 不限"
                             required
                         />
-                        <p class="text-xs text-muted-foreground">0 = 不限</p>
                     </div>
                 </div>
 

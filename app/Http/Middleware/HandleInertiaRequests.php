@@ -46,6 +46,8 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            // 后端 toast 通道：->with('toast', ...) 常规闪存只在导航响应出现一次
+            'toast' => fn (): ?array => $request->session()->get('toast'),
             'auth' => [
                 'user' => $request->user(),
             ],
