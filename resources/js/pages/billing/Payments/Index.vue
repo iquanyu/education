@@ -227,11 +227,12 @@ const applyFilter = (page = 1) => {
                             <TableHead>方式</TableHead>
                             <TableHead>日期</TableHead>
                             <TableHead>状态</TableHead>
+                            <TableHead class="w-[56px]"></TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         <TableRow v-if="payments.data.length === 0">
-                            <TableCell colspan="7" class="p-0">
+                            <TableCell colspan="8" class="p-0">
                                 <Empty class="border-0 py-12">
                                     <EmptyHeader>
                                         <EmptyMedia
@@ -287,12 +288,18 @@ const applyFilter = (page = 1) => {
                             <TableCell>
                                 <span
                                     class="rounded px-1.5 py-0.5 text-xs"
-                                    :class="
-                                        methodBadgeClass[payment.payment_method]
-                                    "
+                                    :class="statusBadgeClass[payment.status]"
                                 >
-                                    {{ payment.payment_method_label }}
+                                    {{ payment.status_label }}
                                 </span>
+                            </TableCell>
+                            <TableCell class="text-right">
+                                <Link
+                                    :href="`/admin/billing/payments/${payment.id}`"
+                                    class="text-xs text-primary hover:underline"
+                                >
+                                    详情
+                                </Link>
                             </TableCell>
                             <TableCell class="tabular-nums">
                                 {{ payment.payment_date }}
